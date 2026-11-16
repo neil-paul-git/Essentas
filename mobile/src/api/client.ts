@@ -3,7 +3,7 @@
 const API_URL = process.env.EXPO_PUBLIC_API_URL;
 
 // fetch() in React Native has no default timeout, so a wrong IP would hang for a long time.
-const TIMEOUT_MS = 5000;
+const TIMEOUT_MS = 15000;
 
 export class ApiError extends Error {
   constructor(

@@ -49,6 +49,14 @@ $num = gcloud projects describe (gcloud config get-value project) --format="valu
 gcloud secrets add-iam-policy-binding database-url --member="serviceAccount:$num-compute@developer.gserviceaccount.com" --role="roles/secretmanager.secretAccessor"
 ```
 
+Let the same account build from source (read the uploaded zip, push the image, write logs).
+New projects no longer give it these rights automatically, and without this the deploy fails
+with `does not have storage.objects.get access`:
+
+```powershell
+gcloud projects add-iam-policy-binding (gcloud config get-value project) --member="serviceAccount:$num-compute@developer.gserviceaccount.com" --role="roles/run.builder"
+```
+
 To change the secret later: same `Set-Content` step, then
 `gcloud secrets versions add database-url --data-file=...`, then redeploy.
 
@@ -90,8 +98,8 @@ Why these flags:
 
 ## Troubleshooting
 
-- **Build fails with a permission error:** grant the build account
-  `gcloud projects add-iam-policy-binding (gcloud config get-value project) --member="serviceAccount:$num-compute@developer.gserviceaccount.com" --role="roles/run.builder"`
+- **Build fails with a permission error** (e.g. `storage.objects.get`): run the
+  `roles/run.builder` command from step 2, wait a minute, deploy again.
 - **Container failed to start:** read the Logs tab. Usually a missing setting (Pydantic
   names the field) or a typo in the secret.
 - **`/health` works but `/health/db` returns 503:** use Supabase's Session pooler URL.
