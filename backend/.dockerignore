@@ -1,0 +1,18 @@
+# Keep secrets and anything not needed at runtime out of the image.
+# Patterns are relative to backend/, so "data" means backend/data only (app/data stays).
+.env
+.env.*
+.venv
+**/__pycache__
+**/*.py[cod]
+.pytest_cache
+.ruff_cache
+*.egg-info
+tests
+scripts
+data
+migrations
+alembic.ini
+Dockerfile
+.dockerignore
+.gcloudignore

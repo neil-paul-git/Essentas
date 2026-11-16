@@ -21,6 +21,8 @@ on-device ML, anything needing a paid Apple Developer account or a custom native
 
 Frontend product decisions (expiry labels, disclaimer, inventory page, "+" button):
 [docs/frontend-notes.md](docs/frontend-notes.md).
+Running the app on a phone or emulator: [docs/frontend-testing-guide.md](docs/frontend-testing-guide.md).
+Deploying the backend: [docs/deployment.md](docs/deployment.md).
 
 ## Stack
 - **Mobile:** Expo (React Native, TypeScript), Expo Router. **Expo Go compatible only.**
@@ -30,7 +32,7 @@ Frontend product decisions (expiry labels, disclaimer, inventory page, "+" butto
 - **Database/Auth:** PostgreSQL on Supabase (free tier) + Supabase Auth. FastAPI verifies the JWT.
 - **External services:** Open Food Facts (primary), USDA FoodData Central (fallback),
   LLM = Claude Haiku 5.5 (`claude-haiku-5-5`), no extended thinking, structured JSON output.
-- **Hosting (later):** Cloud Run or Render free tier.
+- **Hosting:** Google Cloud Run (`us-east4`, scales to zero, max 1 instance), image from `backend/Dockerfile`.
 - **Dev machine:** Windows. Give commands that work in PowerShell.
 
 ## Architecture rules
@@ -72,6 +74,7 @@ Mobile commands run from `mobile/`.
 - Add a mobile package: `npx expo install <package>` (picks the version matching the Expo SDK)
 - Mobile typecheck: `npx tsc --noEmit`
 - Backend reachable from a phone: `uvicorn app.main:app --reload --host 0.0.0.0`
+- Deploy backend (from `backend/`): `gcloud run deploy essentas-api --source .` plus the flags in [docs/deployment.md](docs/deployment.md)
 
 ## How to work with me (important)
 I'm new to Claude Code and want **small, reviewable steps**.

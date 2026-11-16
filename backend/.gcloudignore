@@ -1,0 +1,18 @@
+# Files `gcloud run deploy --source .` must NOT upload. Without this file, gcloud
+# would upload backend/.env (database password) to Cloud Build.
+# Same syntax as .gitignore: a leading "/" anchors to backend/, so "/data/" skips
+# the raw FoodKeeper source but keeps app/data/foodkeeper.json, which the app needs.
+.gcloudignore
+.env
+.env.*
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+/tests/
+/scripts/
+/data/
+/migrations/
+/alembic.ini
