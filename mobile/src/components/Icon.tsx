@@ -1,0 +1,55 @@
+import { SymbolView, type SymbolViewProps } from 'expo-symbols';
+
+import { useTheme } from '@/theme/ThemeProvider';
+
+type PlatformSymbol = Exclude<SymbolViewProps['name'], string>;
+
+// One name per icon in the app, mapped to an SF Symbol (iOS) and a Material Symbol (Android/web).
+const icons = {
+  home: { ios: 'house', android: 'home' },
+  food: { ios: 'refrigerator', android: 'kitchen' },
+  add: { ios: 'plus', android: 'add' },
+  recipes: { ios: 'fork.knife', android: 'restaurant' },
+  settings: { ios: 'gearshape', android: 'settings' },
+  receipt: { ios: 'doc.text.viewfinder', android: 'receipt_long' },
+  barcode: { ios: 'barcode.viewfinder', android: 'barcode_scanner' },
+  search: { ios: 'magnifyingglass', android: 'search' },
+  sparkles: { ios: 'sparkles', android: 'auto_awesome' },
+  dice: { ios: 'dice', android: 'casino' },
+  book: { ios: 'book', android: 'menu_book' },
+  clock: { ios: 'clock', android: 'schedule' },
+  chevron: { ios: 'chevron.right', android: 'chevron_right' },
+  account: { ios: 'person.crop.circle', android: 'person' },
+  security: { ios: 'lock', android: 'lock' },
+  preferences: { ios: 'slider.horizontal.3', android: 'tune' },
+  appearance: { ios: 'paintpalette', android: 'palette' },
+  report: { ios: 'exclamationmark.bubble', android: 'bug_report' },
+  about: { ios: 'info.circle', android: 'info' },
+  logout: { ios: 'rectangle.portrait.and.arrow.right', android: 'logout' },
+  produce: { ios: 'carrot', android: 'nutrition' },
+  dairy: { ios: 'drop', android: 'water_drop' },
+  meat: { ios: 'fish', android: 'set_meal' },
+  bakery: { ios: 'birthday.cake', android: 'bakery_dining' },
+  leftovers: { ios: 'frying.pan', android: 'skillet' },
+  drinks: { ios: 'cup.and.saucer', android: 'local_cafe' },
+} satisfies Record<string, PlatformSymbol>;
+
+export type IconName = keyof typeof icons;
+
+type Props = {
+  name: IconName;
+  size?: number;
+  color?: string;
+};
+
+export function Icon({ name, size = 24, color }: Props) {
+  const theme = useTheme();
+  const symbol = icons[name];
+  return (
+    <SymbolView
+      name={{ ios: symbol.ios, android: symbol.android, web: symbol.android }}
+      size={size}
+      tintColor={color ?? theme.colors.text}
+    />
+  );
+}

@@ -1,53 +1,89 @@
-import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Button, StyleSheet, Text, View } from 'react-native';
+import { router } from 'expo-router';
+import { KeyboardAvoidingView, Platform, Pressable, Text, TextInput, View } from 'react-native';
 
-import { getHealth, type HealthResponse } from '@/api/client';
+import { makeStyles, useTheme } from '@/theme/ThemeProvider';
 
-type HealthState =
-  | { kind: 'loading' }
-  | { kind: 'ok'; health: HealthResponse }
-  | { kind: 'error'; message: string };
-
-// Temporary home screen: proves the app can reach the backend. Replaced when real screens land.
-export default function Index() {
-  const [state, setState] = useState<HealthState>({ kind: 'loading' });
-
-  const check = useCallback(async () => {
-    setState({ kind: 'loading' });
-    try {
-      setState({ kind: 'ok', health: await getHealth() });
-    } catch (error) {
-      setState({ kind: 'error', message: error instanceof Error ? error.message : String(error) });
-    }
-  }, []);
-
-  useEffect(() => {
-    check();
-  }, [check]);
+// Placeholder login: the fields accept text but nothing is checked yet.
+// "Log in" replaces this screen with the tabs, so Back doesn't return here.
+export default function LoginScreen() {
+  const styles = useStyles();
+  const { colors } = useTheme();
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Essentas</Text>
-      {state.kind === 'loading' && <ActivityIndicator />}
-      {state.kind === 'ok' && (
-        <Text>
-          API connected (v{state.health.version}, {state.health.environment})
-        </Text>
-      )}
-      {state.kind === 'error' && (
-        <>
-          <Text style={styles.error}>API not reachable</Text>
-          <Text style={styles.detail}>{state.message}</Text>
-          <Button title="Try again" onPress={check} />
-        </>
-      )}
-    </View>
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      <View style={styles.brand}>
+        <Text style={styles.logo}>Essentas</Text>
+        <Text style={styles.tagline}>Use what you have. Waste less.</Text>
+      </View>
+
+      <View style={styles.form}>
+        <TextInput
+          style={styles.input}
+          placeholder="Email"
+          placeholderTextColor={colors.textFaint}
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoComplete="email"
+        />
+        <TextInput
+          style={styles.input}
+          placeholder="Password"
+          placeholderTextColor={colors.textFaint}
+          secureTextEntry
+          autoComplete="password"
+        />
+        <Pressable
+          style={({ pressed }) => [styles.button, pressed && styles.pressed]}
+          onPress={() => router.replace('/home')}
+          accessibilityRole="button"
+        >
+          <Text style={styles.buttonText}>Log in</Text>
+        </Pressable>
+        <Text style={styles.link}>Forgot password?</Text>
+      </View>
+
+      <Text style={styles.footer}>
+        New here? <Text style={styles.footerLink}>Create an account</Text>
+      </Text>
+    </KeyboardAvoidingView>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 16 },
-  title: { fontSize: 24, fontWeight: '600' },
-  error: { color: '#b00020', fontWeight: '600' },
-  detail: { textAlign: 'center' },
-});
+const useStyles = makeStyles((t) => ({
+  container: {
+    flex: 1,
+    backgroundColor: t.colors.background,
+    paddingHorizontal: t.spacing.xl,
+    justifyContent: 'center',
+    gap: t.spacing.xxl,
+  },
+  brand: { gap: t.spacing.sm },
+  logo: { color: t.colors.text, fontSize: 36, fontWeight: '800', letterSpacing: -1 },
+  tagline: { color: t.colors.textMuted, fontSize: 16 },
+  form: { gap: t.spacing.md },
+  input: {
+    backgroundColor: t.colors.surface,
+    borderWidth: 1,
+    borderColor: t.colors.border,
+    borderRadius: t.radius.md,
+    paddingHorizontal: t.spacing.lg,
+    paddingVertical: 14,
+    color: t.colors.text,
+    fontSize: 16,
+  },
+  button: {
+    backgroundColor: t.colors.accent,
+    borderRadius: t.radius.md,
+    paddingVertical: 15,
+    alignItems: 'center',
+    marginTop: t.spacing.sm,
+  },
+  pressed: { opacity: 0.8 },
+  buttonText: { color: t.colors.onAccent, fontSize: 16, fontWeight: '700' },
+  link: { color: t.colors.textMuted, fontSize: 14, textAlign: 'center', marginTop: t.spacing.sm },
+  footer: { color: t.colors.textMuted, fontSize: 14, textAlign: 'center' },
+  footerLink: { color: t.colors.accent, fontWeight: '600' },
+}));

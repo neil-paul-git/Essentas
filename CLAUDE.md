@@ -110,6 +110,7 @@ I'm new to Claude Code and want **small, reviewable steps**.
 - [x] Spoilage estimates (FoodKeeper): estimate endpoint, auto-fill + re-estimate on items, "use it soon" via `GET /items?expires_by=&sort=expiring`
 - [x] Backend deployed to Cloud Run (`essentas-api`, `us-east4`); mobile `.env` points at the service URL
 - [x] Expo app skeleton (SDK 58, Expo Router, health check against the API)
+- [x] Static screens + navigation: dummy login, tab bar (Home, My Food, +, Recipes, Settings), add sheet; theme tokens in `mobile/src/theme/`
 - [ ] Expo auth (Supabase sign-in, token sent to the API)
 - [ ] Recipe suggestions (LLM)
 - [ ] Photo recognition (LLM vision)
