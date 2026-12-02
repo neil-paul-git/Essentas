@@ -42,6 +42,8 @@ The IP changes on every network, and the home router can reassign it now and the
    - Allow Python and Node through the firewall when Windows asks.
 5. Quick check: open `http://<pc-ip>:8000/api/v1/health` in the phone's browser.
    If that loads, the app will connect too.
+6. If Expo Go says the project is incompatible, update Expo Go from the app store
+   so it supports the project's Expo SDK version (see `expo` in `mobile/package.json`).
 
 ## Campus Wi-Fi
 

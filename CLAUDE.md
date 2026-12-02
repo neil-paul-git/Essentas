@@ -108,6 +108,7 @@ I'm new to Claude Code and want **small, reviewable steps**.
 - [x] Inventory models + CRUD
 - [x] Barcode lookup with product cache (Open Food Facts; USDA fallback still to do)
 - [x] Spoilage estimates (FoodKeeper): estimate endpoint, auto-fill + re-estimate on items, "use it soon" via `GET /items?expires_by=&sort=expiring`
+- [x] Backend deployed to Cloud Run (`essentas-api`, `us-east4`); mobile `.env` points at the service URL
 - [x] Expo app skeleton (SDK 58, Expo Router, health check against the API)
 - [ ] Expo auth (Supabase sign-in, token sent to the API)
 - [ ] Recipe suggestions (LLM)
