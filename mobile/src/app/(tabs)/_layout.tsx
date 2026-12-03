@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, Text, View, type PressableProps } from 'react-native';
+import { Pressable, Text, type PressableProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TabList, TabSlot, TabTrigger, Tabs } from 'expo-router/ui';
 
@@ -9,6 +9,7 @@ import { makeStyles, useTheme } from '@/theme/ThemeProvider';
 
 // Custom bottom bar built on Expo Router's headless tabs. The middle "+" is a plain button,
 // not a tab: it opens the add sheet instead of navigating. Tabs ignores non-trigger children.
+// TabList is used without asChild: with asChild its child may not take a style array.
 export default function TabsLayout() {
   const styles = useStyles();
   const { colors } = useTheme();
@@ -18,29 +19,27 @@ export default function TabsLayout() {
   return (
     <Tabs style={styles.root}>
       <TabSlot />
-      <TabList asChild>
-        <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, 8) }]}>
-          <TabTrigger name="home" href="/home" asChild>
-            <TabButton icon="home" label="Home" />
-          </TabTrigger>
-          <TabTrigger name="food" href="/food" asChild>
-            <TabButton icon="food" label="My Food" />
-          </TabTrigger>
-          <Pressable
-            style={({ pressed }) => [styles.addButton, pressed && styles.pressed]}
-            onPress={() => setAddOpen(true)}
-            accessibilityRole="button"
-            accessibilityLabel="Add food"
-          >
-            <Icon name="add" size={28} color={colors.onAccent} />
-          </Pressable>
-          <TabTrigger name="recipes" href="/recipes" asChild>
-            <TabButton icon="recipes" label="Recipes" />
-          </TabTrigger>
-          <TabTrigger name="settings" href="/settings" asChild>
-            <TabButton icon="settings" label="Settings" />
-          </TabTrigger>
-        </View>
+      <TabList style={[styles.bar, { paddingBottom: Math.max(insets.bottom, 8) }]}>
+        <TabTrigger name="home" href="/home" asChild>
+          <TabButton icon="home" label="Home" />
+        </TabTrigger>
+        <TabTrigger name="food" href="/food" asChild>
+          <TabButton icon="food" label="My Food" />
+        </TabTrigger>
+        <Pressable
+          style={({ pressed }) => [styles.addButton, pressed && styles.pressed]}
+          onPress={() => setAddOpen(true)}
+          accessibilityRole="button"
+          accessibilityLabel="Add food"
+        >
+          <Icon name="add" size={28} color={colors.onAccent} />
+        </Pressable>
+        <TabTrigger name="recipes" href="/recipes" asChild>
+          <TabButton icon="recipes" label="Recipes" />
+        </TabTrigger>
+        <TabTrigger name="settings" href="/settings" asChild>
+          <TabButton icon="settings" label="Settings" />
+        </TabTrigger>
       </TabList>
       <AddSheet visible={addOpen} onClose={() => setAddOpen(false)} />
     </Tabs>
