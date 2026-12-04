@@ -9,6 +9,8 @@ type AuthContextValue = {
   isLoading: boolean;
   // Resolves to a message to show the user, or null on success.
   signIn: (email: string, password: string) => Promise<string | null>;
+  // Same contract. "Confirm email" is off in Supabase, so success also signs the user in.
+  signUp: (email: string, password: string) => Promise<string | null>;
   signOut: () => Promise<void>;
 };
 
@@ -32,16 +34,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   async function signIn(email: string, password: string): Promise<string | null> {
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    return error ? friendlyMessage(error) : null;
+    try {
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      return error ? friendlyMessage(error) : null;
+    } catch {
+      // Supabase returns most errors, but a storage failure can throw. Never leave a spinner stuck.
+      return 'Something went wrong. Please try again.';
+    }
+  }
+
+  async function signUp(email: string, password: string): Promise<string | null> {
+    try {
+      const { error } = await supabase.auth.signUp({ email, password });
+      return error ? friendlyMessage(error) : null;
+    } catch {
+      return 'Something went wrong. Please try again.';
+    }
   }
 
   async function signOut(): Promise<void> {
-    await supabase.auth.signOut();
+    // The default also revokes the refresh token on the server. If that call fails (e.g.
+    // offline) Supabase keeps the session, so fall back to clearing it on this device only.
+    const { error } = await supabase.auth.signOut();
+    if (error) await supabase.auth.signOut({ scope: 'local' });
   }
 
   return (
-    <AuthContext.Provider value={{ session, isLoading, signIn, signOut }}>
+    <AuthContext.Provider value={{ session, isLoading, signIn, signUp, signOut }}>
       {children}
     </AuthContext.Provider>
   );
@@ -54,7 +73,20 @@ export function useAuth(): AuthContextValue {
 }
 
 function friendlyMessage(error: AuthError): string {
-  if (error.code === 'invalid_credentials') return 'Incorrect email or password.';
   if (isAuthRetryableFetchError(error)) return "Couldn't reach the server. Check your connection.";
-  return error.message;
+  switch (error.code) {
+    case 'invalid_credentials':
+      return 'Incorrect email or password.';
+    case 'user_already_exists':
+    case 'email_exists':
+      return 'An account with this email already exists. Try logging in.';
+    case 'email_address_invalid':
+      return 'That email address doesn’t look right.';
+    case 'weak_password':
+      return 'That password is too weak. Try a longer one.';
+    case 'over_request_rate_limit':
+      return 'Too many attempts. Wait a minute and try again.';
+    default:
+      return error.message;
+  }
 }

@@ -1,3 +1,4 @@
+import { Link } from 'expo-router';
 import { useState } from 'react';
 import {
   ActivityIndicator,
@@ -94,7 +95,10 @@ export default function LoginScreen() {
       </View>
 
       <Text style={styles.footer}>
-        New here? <Text style={styles.footerLink}>Create an account</Text>
+        New here?{' '}
+        <Link href="/sign-up" style={styles.footerLink} accessibilityRole="link">
+          Create an account
+        </Link>
       </Text>
     </KeyboardAvoidingView>
   );

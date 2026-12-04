@@ -20,7 +20,7 @@ export default function RootLayout() {
   );
 }
 
-// Two screens: the login screen (index) and the tabbed app ((tabs)). Each is guarded, so
+// Signed out: login (index) and sign-up. Signed in: the tabbed app ((tabs)). Each is guarded, so
 // signing in or out swaps between them and clears the history: Back can't undo either.
 function RootStack() {
   const { colors, mode } = useTheme();
@@ -40,6 +40,7 @@ function RootStack() {
       >
         <Stack.Protected guard={!session} redirectTo="/home">
           <Stack.Screen name="index" />
+          <Stack.Screen name="sign-up" />
         </Stack.Protected>
         <Stack.Protected guard={!!session} redirectTo="/">
           <Stack.Screen name="(tabs)" />
