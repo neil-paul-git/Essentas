@@ -1,4 +1,5 @@
-// The only place the app talks to the network. Everything goes through our backend.
+// The only place the app talks to our backend. (Sign-in itself goes to Supabase Auth.)
+import { supabase } from '@/lib/supabase';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL;
 
@@ -22,6 +23,15 @@ export function apiBaseUrl(): string {
   return `${API_URL.replace(/\/+$/, '')}/api/v1`;
 }
 
+// Read the token per request instead of caching it: getSession() refreshes an expired
+// access token first, so we never send a stale one. No session means no header, which is
+// fine for public endpoints like /health.
+async function authHeaders(): Promise<Record<string, string>> {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
 export async function apiGet<T>(path: string): Promise<T> {
   const url = `${apiBaseUrl()}${path}`;
   const controller = new AbortController();
@@ -29,7 +39,7 @@ export async function apiGet<T>(path: string): Promise<T> {
 
   try {
     const response = await fetch(url, {
-      headers: { Accept: 'application/json' },
+      headers: { Accept: 'application/json', ...(await authHeaders()) },
       signal: controller.signal,
     });
     if (!response.ok) {
@@ -54,4 +64,14 @@ export type HealthResponse = {
 
 export function getHealth(): Promise<HealthResponse> {
   return apiGet<HealthResponse>('/health');
+}
+
+// Mirrors MeResponse in backend/app/schemas/user.py.
+export type MeResponse = {
+  id: string;
+  email: string | null;
+};
+
+export function getMe(): Promise<MeResponse> {
+  return apiGet<MeResponse>('/me');
 }

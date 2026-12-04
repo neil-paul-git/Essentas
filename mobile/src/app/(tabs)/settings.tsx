@@ -2,7 +2,7 @@ import Constants from 'expo-constants';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
-import { getHealth } from '@/api/client';
+import { ApiError, getHealth, getMe } from '@/api/client';
 import { useAuth } from '@/auth/AuthProvider';
 import { ListGroup, ListRow } from '@/components/ListRow';
 import { Screen, SectionTitle } from '@/components/Screen';
@@ -11,20 +11,11 @@ import { makeStyles } from '@/theme/ThemeProvider';
 // Settings menu. Rows don't open anything yet, except "Log out". Signing out clears the
 // session, and the guards in app/_layout.tsx then swap the tabs for the login screen.
 export default function SettingsScreen() {
-  const styles = useStyles();
   const { signOut } = useAuth();
 
   return (
     <Screen title="Settings">
-      <View style={styles.profile}>
-        <View style={styles.avatar}>
-          <Text style={styles.avatarText}>Y</Text>
-        </View>
-        <View style={styles.profileText}>
-          <Text style={styles.name}>Your name</Text>
-          <Text style={styles.email}>you@example.com</Text>
-        </View>
-      </View>
+      <ProfileCard />
 
       <SectionTitle>Account</SectionTitle>
       <ListGroup>
@@ -50,6 +41,47 @@ export default function SettingsScreen() {
 
       <AppInfo />
     </Screen>
+  );
+}
+
+// Shows the account as our backend sees it. The email is fetched from GET /me rather than
+// read from the local Supabase session on purpose: it proves the API accepts our token.
+function ProfileCard() {
+  const styles = useStyles();
+  const [email, setEmail] = useState<string | null>(null);
+  const [status, setStatus] = useState('Loading…');
+
+  useEffect(() => {
+    let active = true;
+    getMe()
+      .then((me) => {
+        if (!active) return;
+        setEmail(me.email);
+        setStatus('Signed in');
+      })
+      .catch((error) => {
+        if (!active) return;
+        // Shows up in the `npx expo start` terminal, with the status code and URL.
+        console.warn('GET /me failed:', error instanceof Error ? error.message : error);
+        const rejected = error instanceof ApiError && error.status === 401;
+        setStatus(rejected ? 'Session not accepted by the API' : 'Couldn’t load account');
+      });
+    // Ignore a late response if the screen unmounts first (e.g. right after logging out).
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  return (
+    <View style={styles.profile}>
+      <View style={styles.avatar}>
+        <Text style={styles.avatarText}>{email?.[0]?.toUpperCase() ?? '?'}</Text>
+      </View>
+      <View style={styles.profileText}>
+        <Text style={styles.name}>{status}</Text>
+        {email && <Text style={styles.email}>{email}</Text>}
+      </View>
+    </View>
   );
 }
 
