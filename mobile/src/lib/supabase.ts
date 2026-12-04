@@ -1,7 +1,7 @@
 // Supabase client, used only for sign-in and session handling. Data still goes through our API.
 import { createClient } from '@supabase/supabase-js';
 import * as SecureStore from 'expo-secure-store';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL;
 // The publishable (anon) key is meant to be public. It can't read our tables: the Data API is off.
@@ -50,7 +50,9 @@ async function getItem(key: string): Promise<string | null> {
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: {
-    storage: { getItem, setItem, removeItem },
+    // SecureStore has no web version. On web (a dev convenience only), leaving storage unset
+    // makes Supabase use the browser's localStorage, or memory during server rendering.
+    storage: Platform.OS === 'web' ? undefined : { getItem, setItem, removeItem },
     autoRefreshToken: true,
     persistSession: true,
     detectSessionInUrl: false, // no browser URL in a native app

@@ -1,16 +1,18 @@
 import Constants from 'expo-constants';
-import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { getHealth } from '@/api/client';
+import { useAuth } from '@/auth/AuthProvider';
 import { ListGroup, ListRow } from '@/components/ListRow';
 import { Screen, SectionTitle } from '@/components/Screen';
 import { makeStyles } from '@/theme/ThemeProvider';
 
-// Settings menu. Rows don't open anything yet, except "Log out", which returns to login.
+// Settings menu. Rows don't open anything yet, except "Log out". Signing out clears the
+// session, and the guards in app/_layout.tsx then swap the tabs for the login screen.
 export default function SettingsScreen() {
   const styles = useStyles();
+  const { signOut } = useAuth();
 
   return (
     <Screen title="Settings">
@@ -43,7 +45,7 @@ export default function SettingsScreen() {
       </ListGroup>
 
       <ListGroup>
-        <ListRow icon="logout" label="Log out" destructive last onPress={() => router.replace('/')} />
+        <ListRow icon="logout" label="Log out" destructive last onPress={signOut} />
       </ListGroup>
 
       <AppInfo />
