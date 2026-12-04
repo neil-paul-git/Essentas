@@ -66,7 +66,7 @@ From `backend/`. If the change includes a migration, run `alembic upgrade head` 
 so the database is ready before the new code goes live.
 
 ```powershell
-gcloud run deploy essentas-api --source . --allow-unauthenticated --max-instances 1 --min-instances 0 --memory 512Mi --set-env-vars "ENVIRONMENT=prod,SUPABASE_URL=https://<project-ref>.supabase.co" --set-secrets "DATABASE_URL=database-url:latest"
+gcloud run deploy essentas-api --source . --allow-unauthenticated --max-instances 1 --min-instances 0 --memory 512Mi --set-env-vars "ENVIRONMENT=prod,SUPABASE_URL=https://viozefovndiqgbjzxajc.supabase.co" --set-secrets "DATABASE_URL=database-url:latest"
 ```
 
 The first run asks to create an Artifact Registry repository: answer yes. It uploads
