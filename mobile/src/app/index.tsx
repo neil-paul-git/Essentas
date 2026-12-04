@@ -91,7 +91,12 @@ export default function LoginScreen() {
             <Text style={styles.buttonText}>Log in</Text>
           )}
         </Pressable>
-        <Text style={styles.link}>Forgot password?</Text>
+        {/* asChild makes the Pressable the touch target, so hitSlop enlarges it. */}
+        <Link href="/forgot-password" asChild>
+          <Pressable hitSlop={12} accessibilityRole="link" style={styles.linkRow}>
+            <Text style={styles.link}>Forgot password?</Text>
+          </Pressable>
+        </Link>
       </View>
 
       <Text style={styles.footer}>
@@ -136,7 +141,8 @@ const useStyles = makeStyles((t) => ({
   pressed: { opacity: 0.8 },
   error: { color: t.colors.danger, fontSize: 14 },
   buttonText: { color: t.colors.onAccent, fontSize: 16, fontWeight: '700' },
-  link: { color: t.colors.textMuted, fontSize: 14, textAlign: 'center', marginTop: t.spacing.sm },
+  linkRow: { alignSelf: 'center', marginTop: t.spacing.sm },
+  link: { color: t.colors.accent, fontSize: 14, fontWeight: '600' },
   footer: { color: t.colors.textMuted, fontSize: 14, textAlign: 'center' },
   footerLink: { color: t.colors.accent, fontWeight: '600' },
 }));

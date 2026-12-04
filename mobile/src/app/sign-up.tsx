@@ -12,7 +12,8 @@ import {
 } from 'react-native';
 
 import { useAuth } from '@/auth/AuthProvider';
-import { isValidPassword, PASSWORD_RULES } from '@/auth/password';
+import { isValidPassword } from '@/auth/password';
+import { PasswordChecklist } from '@/components/PasswordChecklist';
 import { makeStyles, useTheme } from '@/theme/ThemeProvider';
 
 // Create an account with email and password. Like login, success doesn't navigate: Supabase
@@ -31,7 +32,7 @@ export default function SignUpScreen() {
     // Checked in order, so the user sees the first thing to fix.
     if (!email.trim()) return setError('Enter your email.');
     if (!isValidPassword(password)) return setError('Your password doesn’t meet the rules below.');
-    // There's no "forgot password" yet, so catching a typo here matters.
+    // A typo here would leave the user unable to log in without a reset.
     if (password !== confirm) return setError('Passwords don’t match.');
 
     setError(null);
@@ -97,20 +98,7 @@ export default function SignUpScreen() {
             onSubmitEditing={handleSignUp}
           />
 
-          <View style={styles.rules} accessibilityLabel="Password rules">
-            {PASSWORD_RULES.map((rule) => {
-              const met = rule.test(password);
-              return (
-                <Text
-                  key={rule.label}
-                  style={[styles.rule, met && styles.ruleMet]}
-                  accessibilityLabel={`${rule.label}: ${met ? 'met' : 'not met'}`}
-                >
-                  {met ? '✓' : '○'} {rule.label}
-                </Text>
-              );
-            })}
-          </View>
+          <PasswordChecklist password={password} />
 
           {error && (
             <Text style={styles.error} accessibilityRole="alert">
@@ -166,9 +154,6 @@ const useStyles = makeStyles((t) => ({
     color: t.colors.text,
     fontSize: 16,
   },
-  rules: { gap: t.spacing.xs },
-  rule: { color: t.colors.textMuted, fontSize: 14 },
-  ruleMet: { color: t.colors.accent },
   error: { color: t.colors.danger, fontSize: 14 },
   button: {
     backgroundColor: t.colors.accent,

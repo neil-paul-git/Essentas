@@ -20,7 +20,7 @@ export default function RootLayout() {
   );
 }
 
-// Signed out: login (index) and sign-up. Signed in: the tabbed app ((tabs)). Each is guarded, so
+// Signed out: login (index), sign-up and forgot-password. Signed in: the tabbed app ((tabs)). Each is guarded, so
 // signing in or out swaps between them and clears the history: Back can't undo either.
 // A password reset signs in before the new password is saved, so while it runs
 // (isRecovering) we stay on the signed-out screens even though a session exists.
@@ -44,6 +44,7 @@ function RootStack() {
         <Stack.Protected guard={!signedIn} redirectTo="/home">
           <Stack.Screen name="index" />
           <Stack.Screen name="sign-up" />
+          <Stack.Screen name="forgot-password" />
         </Stack.Protected>
         <Stack.Protected guard={signedIn} redirectTo="/">
           <Stack.Screen name="(tabs)" />
