@@ -37,7 +37,9 @@ Deploying the backend: [docs/deployment.md](docs/deployment.md).
 
 ## Architecture rules
 - The mobile app talks **only** to our REST API. It never calls Open Food Facts or the LLM directly,
-  and no API keys ever ship in the app.
+  and no API keys ever ship in the app. **One exception:** sign-in/sign-up/session refresh go
+  straight to Supabase Auth with the *publishable* key (public by design). This is safe only
+  because the Supabase Data API is disabled; all data still goes through FastAPI.
 - REST, JSON, versioned under `/api/v1`. Plural nouns (`/items`, `/products/{barcode}`).
   Pydantic schemas for every request and response.
 - Each external service sits behind an interface in `backend/app/providers/`
