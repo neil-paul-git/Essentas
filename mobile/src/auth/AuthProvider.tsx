@@ -12,6 +12,14 @@ type AuthContextValue = {
   // Same contract. "Confirm email" is off in Supabase, so success also signs the user in.
   signUp: (email: string, password: string) => Promise<string | null>;
   signOut: () => Promise<void>;
+  // Emails a 6-digit recovery code (template in Supabase: Auth -> Emails -> Reset Password).
+  // Succeeds for unknown emails too, so the app can't be used to check who has an account.
+  requestPasswordReset: (email: string) => Promise<string | null>;
+  // Checks the code, which signs the user in, then sets the new password.
+  resetPassword: (email: string, code: string, newPassword: string) => Promise<string | null>;
+  // True while resetPassword runs. The code check creates a session before the new password
+  // is saved, so the route guards use this to stay on the reset screen until it finishes.
+  isRecovering: boolean;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -19,6 +27,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isRecovering, setIsRecovering] = useState(false);
 
   useEffect(() => {
     supabase.auth
@@ -59,8 +68,60 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (error) await supabase.auth.signOut({ scope: 'local' });
   }
 
+  async function requestPasswordReset(email: string): Promise<string | null> {
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email);
+      return error ? friendlyMessage(error) : null;
+    } catch {
+      return 'Something went wrong. Please try again.';
+    }
+  }
+
+  async function resetPassword(
+    email: string,
+    code: string,
+    newPassword: string,
+  ): Promise<string | null> {
+    // Set before verifyOtp, so the guards already know when the session appears.
+    setIsRecovering(true);
+    try {
+      const { error: codeError } = await supabase.auth.verifyOtp({
+        email,
+        token: code,
+        type: 'recovery',
+      });
+      if (codeError) return friendlyMessage(codeError);
+
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      // same_password: they typed the password they already have, so they know it. Let them in.
+      if (error && error.code !== 'same_password') {
+        // The code is used up now. Don't leave a half-finished reset signed in.
+        await supabase.auth.signOut({ scope: 'local' });
+        return `${friendlyMessage(error)} Request a new code and try again.`;
+      }
+      return null;
+    } catch {
+      await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+      return 'Something went wrong. Please try again.';
+    } finally {
+      // On success this lets the guards swap to the tabs, since a session now exists.
+      setIsRecovering(false);
+    }
+  }
+
   return (
-    <AuthContext.Provider value={{ session, isLoading, signIn, signUp, signOut }}>
+    <AuthContext.Provider
+      value={{
+        session,
+        isLoading,
+        signIn,
+        signUp,
+        signOut,
+        requestPasswordReset,
+        resetPassword,
+        isRecovering,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );
@@ -86,6 +147,11 @@ function friendlyMessage(error: AuthError): string {
       return 'That password is too weak. Try a longer one.';
     case 'over_request_rate_limit':
       return 'Too many attempts. Wait a minute and try again.';
+    case 'over_email_send_rate_limit':
+      return 'Too many emails sent. Wait a few minutes and try again.';
+    // Supabase uses this code for wrong codes as well as expired ones.
+    case 'otp_expired':
+      return 'That code is wrong or has expired.';
     default:
       return error.message;
   }
