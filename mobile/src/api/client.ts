@@ -32,18 +32,25 @@ async function authHeaders(): Promise<Record<string, string>> {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
-export async function apiGet<T>(path: string): Promise<T> {
+// All requests go through here, so timeout, auth and error handling live in one place.
+async function apiRequest<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
   const url = `${apiBaseUrl()}${path}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
 
   try {
     const response = await fetch(url, {
-      headers: { Accept: 'application/json', ...(await authHeaders()) },
+      method,
+      headers: {
+        Accept: 'application/json',
+        ...(body !== undefined && { 'Content-Type': 'application/json' }),
+        ...(await authHeaders()),
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
       signal: controller.signal,
     });
     if (!response.ok) {
-      throw new ApiError(`${response.status} from ${url}`, response.status);
+      throw new ApiError(`${response.status} from ${method} ${url}`, response.status);
     }
     return (await response.json()) as T;
   } catch (error) {
@@ -53,6 +60,14 @@ export async function apiGet<T>(path: string): Promise<T> {
   } finally {
     clearTimeout(timer);
   }
+}
+
+export function apiGet<T>(path: string): Promise<T> {
+  return apiRequest<T>('GET', path);
+}
+
+export function apiPost<T>(path: string, body: unknown): Promise<T> {
+  return apiRequest<T>('POST', path, body);
 }
 
 // Mirrors HealthResponse in backend/app/schemas/health.py.
@@ -119,4 +134,18 @@ export type Item = {
 // Soonest expiry first; items with no expiry date come last.
 export function listItems(): Promise<Item[]> {
   return apiGet<Item[]>('/items?sort=expiring');
+}
+
+// Mirrors ItemCreate in backend/app/schemas/item.py. Leave out expires_on to have the
+// server estimate it (FoodKeeper); category and added_on are filled in by the server too.
+export type ItemCreate = {
+  name: string;
+  location: Location;
+  quantity?: number;
+  unit?: string;
+  expires_on?: string; // "YYYY-MM-DD"
+};
+
+export function createItem(data: ItemCreate): Promise<Item> {
+  return apiPost<Item>('/items', data);
 }
