@@ -7,8 +7,10 @@ import { useState } from 'react';
 import { Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ApiError, createItem, type Location } from '@/api/client';
+import { ApiError, createItem, type FoodSuggestion, type Location } from '@/api/client';
+import { Icon } from '@/components/Icon';
 import { localToday, toIsoDate } from '@/inventory/expiry';
+import { useFoodSuggestions } from '@/inventory/useFoodSuggestions';
 import { makeStyles, useTheme } from '@/theme/ThemeProvider';
 
 const locations: Location[] = ['fridge', 'freezer', 'pantry'];
@@ -26,6 +28,10 @@ function saveErrorMessage(error: unknown): string {
   return "Couldn't save. Check your connection and try again.";
 }
 
+function foodLabel(food: FoodSuggestion): string {
+  return food.subtitle ? `${food.name} · ${food.subtitle}` : food.name;
+}
+
 function formatDate(date: Date): string {
   return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 }
@@ -38,6 +44,10 @@ export default function AddItemScreen() {
   const insets = useSafeAreaInsets();
 
   const [name, setName] = useState('');
+  // The FoodKeeper food picked from the suggestions. Typing in the name clears it, so a
+  // pick can never describe a different name than the one saved.
+  const [picked, setPicked] = useState<FoodSuggestion | null>(null);
+  const { foods, noMatch } = useFoodSuggestions(name, !picked);
   const [location, setLocation] = useState<Location>('fridge');
   const [quantity, setQuantity] = useState('1');
   const [unit, setUnit] = useState('');
@@ -45,6 +55,16 @@ export default function AddItemScreen() {
   const [showIosPicker, setShowIosPicker] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const changeName = (text: string) => {
+    setName(text);
+    setPicked(null);
+  };
+
+  const pickFood = (food: FoodSuggestion) => {
+    setName(food.name);
+    setPicked(food);
+  };
 
   const handleSave = async () => {
     // Accept "1,5" too: many keyboards outside the US type a decimal comma.
@@ -63,6 +83,7 @@ export default function AddItemScreen() {
         quantity: amount,
         ...(unit.trim() && { unit: unit.trim() }),
         ...(expiry && { expires_on: toIsoDate(expiry) }),
+        ...(picked && { foodkeeper_id: picked.id }),
       });
       // My Food reloads when it regains focus, so the new item shows up there.
       router.back();
@@ -117,11 +138,44 @@ export default function AddItemScreen() {
         placeholder="e.g. Greek yogurt"
         placeholderTextColor={colors.textFaint}
         value={name}
-        onChangeText={setName}
+        onChangeText={changeName}
         editable={!saving}
         autoFocus
         maxLength={200}
       />
+      {picked ? (
+        <View style={styles.matched}>
+          <Text style={styles.matchedText} numberOfLines={2}>
+            Matched: {foodLabel(picked)}
+          </Text>
+          <Pressable
+            onPress={() => setPicked(null)}
+            disabled={saving}
+            accessibilityRole="button"
+            accessibilityLabel="Remove match"
+            hitSlop={8}
+          >
+            <Icon name="close" size={18} color={colors.accent} />
+          </Pressable>
+        </View>
+      ) : (
+        foods.map((food) => (
+          <Pressable
+            key={food.id}
+            onPress={() => pickFood(food)}
+            style={({ pressed }) => [styles.suggestion, pressed && styles.pressed]}
+            accessibilityRole="button"
+          >
+            <Text style={styles.suggestionName}>{food.name}</Text>
+            {/* A ternary, not &&: an empty-string subtitle would render bare text and crash. */}
+            {food.subtitle ? (
+              <Text style={styles.suggestionSubtitle} numberOfLines={1}>
+                {food.subtitle}
+              </Text>
+            ) : null}
+          </Pressable>
+        ))
+      )}
 
       <Text style={styles.label}>Where is it?</Text>
       <View style={styles.segments}>
@@ -196,9 +250,12 @@ export default function AddItemScreen() {
           accentColor={colors.accent}
         />
       )}
-      {!expiry && (
-        <Text style={styles.hint}>Leave it blank and we&apos;ll estimate it for you.</Text>
-      )}
+      {!expiry &&
+        (noMatch ? (
+          <Text style={[styles.hint, styles.caution]}>No match found. Adding a date is safer.</Text>
+        ) : (
+          <Text style={styles.hint}>Leave it blank and we&apos;ll estimate it for you.</Text>
+        ))}
 
       {error && (
         <Text style={styles.error} accessibilityRole="alert">
@@ -259,6 +316,26 @@ const useStyles = makeStyles((t) => ({
   dateText: { color: t.colors.text, fontSize: 16 },
   datePlaceholder: { color: t.colors.textFaint, fontSize: 16 },
   hint: { color: t.colors.textFaint, fontSize: 13 },
+  caution: { color: t.colors.caution },
+  suggestion: {
+    paddingHorizontal: t.spacing.lg,
+    paddingVertical: 10,
+    borderRadius: t.radius.md,
+    backgroundColor: t.colors.surface,
+    gap: 2,
+  },
+  suggestionName: { color: t.colors.text, fontSize: 15 },
+  suggestionSubtitle: { color: t.colors.textMuted, fontSize: 13 },
+  matched: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: t.spacing.sm,
+    paddingHorizontal: t.spacing.lg,
+    paddingVertical: 10,
+    borderRadius: t.radius.md,
+    backgroundColor: t.colors.accentSoft,
+  },
+  matchedText: { flex: 1, color: t.colors.accent, fontSize: 14, fontWeight: '600' },
   error: { color: t.colors.danger, fontSize: 14 },
   button: {
     backgroundColor: t.colors.accent,

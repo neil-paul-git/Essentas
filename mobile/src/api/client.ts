@@ -128,6 +128,7 @@ export type Item = {
   created_at: string;
   updated_at: string;
   barcode: string | null;
+  foodkeeper_id: number | null; // the FoodKeeper food picked from suggestions
   product: { name: string | null; brand: string | null; image_url: string | null } | null;
 };
 
@@ -144,8 +145,24 @@ export type ItemCreate = {
   quantity?: number;
   unit?: string;
   expires_on?: string; // "YYYY-MM-DD"
+  foodkeeper_id?: number; // a FoodSuggestion id: the estimate then uses exactly that food
 };
 
 export function createItem(data: ItemCreate): Promise<Item> {
   return apiPost<Item>('/items', data);
+}
+
+// Mirrors FoodKeeperFood in backend/app/schemas/spoilage.py. Several foods share a name
+// ("Cheese"); the subtitle tells them apart.
+export type FoodSuggestion = {
+  id: number;
+  name: string;
+  subtitle: string | null;
+  category: string | null;
+};
+
+// q needs at least 2 characters (the server returns 422 otherwise).
+export function searchFoods(q: string, limit: number): Promise<FoodSuggestion[]> {
+  const params = new URLSearchParams({ q, limit: String(limit) });
+  return apiGet<FoodSuggestion[]>(`/foods?${params}`);
 }

@@ -36,6 +36,7 @@ function dummyItem(
     created_at: '',
     updated_at: '',
     barcode: null,
+    foodkeeper_id: null,
     product: null,
   };
 }

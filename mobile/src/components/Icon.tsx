@@ -15,6 +15,7 @@ const icons = {
   barcode: { ios: 'barcode.viewfinder', android: 'barcode_scanner' },
   search: { ios: 'magnifyingglass', android: 'search' },
   edit: { ios: 'pencil', android: 'edit' },
+  close: { ios: 'xmark', android: 'close' },
   sparkles: { ios: 'sparkles', android: 'auto_awesome' },
   dice: { ios: 'dice', android: 'casino' },
   book: { ios: 'book', android: 'menu_book' },
