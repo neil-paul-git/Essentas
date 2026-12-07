@@ -21,6 +21,8 @@ Barcode = Annotated[str, StringConstraints(pattern=BARCODE_PATTERN)]
 # float, not Decimal: Pydantic serializes Decimal as a JSON *string* ("1.5"), which is
 # awkward for the mobile app, and kitchen quantities don't need exact decimal maths.
 Quantity = Annotated[float, Field(gt=0, le=100_000)]
+# Checked against the FoodKeeper data in the service; here only the shape.
+FoodKeeperId = Annotated[int, Field(ge=1)]
 
 
 class ItemCreate(BaseModel):
@@ -36,6 +38,7 @@ class ItemCreate(BaseModel):
     added_on: date = Field(default_factory=date.today)
     expires_on: date | None = None
     barcode: Barcode | None = None
+    foodkeeper_id: FoodKeeperId | None = None  # the food picked from GET /foods
 
     @model_validator(mode="after")
     def _name_or_barcode(self) -> Self:
@@ -57,6 +60,8 @@ class ItemUpdate(BaseModel):
     added_on: date | None = None
     expires_on: date | None = None
     barcode: Barcode | None = None  # null unlinks the product
+    # null unlinks the food. Changing the name without sending this also unlinks it.
+    foodkeeper_id: FoodKeeperId | None = None
 
     @model_validator(mode="after")
     def _required_fields_not_null(self) -> Self:
@@ -121,6 +126,7 @@ class ItemRead(BaseModel):
     created_at: datetime
     updated_at: datetime
     barcode: str | None
+    foodkeeper_id: int | None
     product: ProductSummary | None
 
     @field_validator("product", mode="before")

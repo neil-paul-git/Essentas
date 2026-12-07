@@ -120,6 +120,15 @@ def load_foods() -> tuple[Food, ...]:
     return tuple(_parse_food(food) for food in raw["foods"])
 
 
+@lru_cache
+def _foods_by_id() -> dict[int, Food]:
+    return {food.id: food for food in load_foods()}
+
+
+def get_food(food_id: int) -> Food | None:
+    return _foods_by_id().get(food_id)
+
+
 # --- Matching and estimating --------------------------------------------------------
 
 
@@ -179,7 +188,12 @@ def estimate(
     match = match_food(texts, location, foods)
     if match is None:
         return None
-    food, matched_text = match
+    return _estimate_from(*match, location, added_on)
+
+
+def _estimate_from(
+    food: Food, matched_text: str, location: Location, added_on: date
+) -> SpoilageEstimate:
     storage = food.storage.get(location)
     return SpoilageEstimate(
         food=food,
@@ -197,9 +211,14 @@ def estimate_for(
     location: Location,
     added_on: date,
     barcode: str | None = None,
+    food_id: int | None = None,
 ) -> SpoilageEstimate | None:
-    """Estimate from an item's name, falling back to its cached product's name and
-    categories. Only reads our products table: never calls Open Food Facts."""
+    """Estimate from the FoodKeeper food the user picked, if any. Otherwise from an item's
+    name, falling back to its cached product's name and categories. Only reads our
+    products table: never calls Open Food Facts."""
+    # An ID that no longer exists falls through to name matching rather than failing.
+    if food_id is not None and (food := get_food(food_id)) is not None:
+        return _estimate_from(food, food.name, location, added_on)
     texts = [name]
     product = products_repo.get(session, barcode) if barcode else None
     if product is not None and product.found:

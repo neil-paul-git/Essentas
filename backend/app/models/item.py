@@ -86,6 +86,9 @@ class Item(SQLModel, table=True):
     expires_on: date | None = None
     expiry_estimated: bool = Field(default=False, sa_column_kwargs={"server_default": sa.false()})
     expires_on_latest: date | None = None
+    # The FoodKeeper food the user picked from suggestions: an ID in app/data/foodkeeper.json,
+    # so no foreign key. When set, estimates use this food instead of matching the name.
+    foodkeeper_id: int | None = None
     created_at: datetime = Field(default_factory=utcnow, sa_type=sa.DateTime(timezone=True))
     updated_at: datetime = Field(default_factory=utcnow, sa_type=sa.DateTime(timezone=True))
 

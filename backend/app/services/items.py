@@ -29,6 +29,7 @@ def create_item(
 
     if values["name"] is None:
         raise InvalidInputError("name is required: the product has no name on record")
+    _check_food_id(data.foodkeeper_id)
 
     # user_id comes from the verified token, never from the request body.
     item = Item(**values, user_id=user_id)
@@ -43,15 +44,25 @@ def create_item(
 
 
 # Fields the FoodKeeper estimate depends on: changing one makes an old estimate stale.
-_ESTIMATE_INPUTS = frozenset({"name", "location", "added_on", "barcode"})
+_ESTIMATE_INPUTS = frozenset({"name", "location", "added_on", "barcode", "foodkeeper_id"})
 # The category only depends on what the food is, not where or since when it's stored.
-_CATEGORY_INPUTS = frozenset({"name", "barcode"})
+_CATEGORY_INPUTS = frozenset({"name", "barcode", "foodkeeper_id"})
+
+
+def _check_food_id(food_id: int | None) -> None:
+    if food_id is not None and spoilage_service.get_food(food_id) is None:
+        raise InvalidInputError(f"foodkeeper_id {food_id} is not a FoodKeeper food")
 
 
 def _match_food(session: Session, item: Item) -> spoilage_service.SpoilageEstimate | None:
     """One FoodKeeper match feeds both the expiry estimate and the category."""
     return spoilage_service.estimate_for(
-        session, item.name, item.location, item.stored_since or item.added_on, item.barcode
+        session,
+        item.name,
+        item.location,
+        item.stored_since or item.added_on,
+        item.barcode,
+        item.foodkeeper_id,
     )
 
 
@@ -74,7 +85,11 @@ def _set_category(
     if product is not None and product.found:
         # A FoodKeeper match on a name is trustworthy; one found only through a category
         # tag's text is not ("sodas" matches Baking soda). Prefer our direct tag mapping.
-        weak_match = result is None or result.matched_text not in (item.name, product.name)
+        # A food the user picked is trusted like a name match.
+        picked = result is not None and result.food.id == item.foodkeeper_id
+        weak_match = not picked and (
+            result is None or result.matched_text not in (item.name, product.name)
+        )
         from_tags = categories.from_off_tags(product.categories)
         if weak_match and from_tags is not Category.OTHER:
             category = from_tags
@@ -104,6 +119,12 @@ def update_item(
 
     if changes.get("barcode") is not None:
         products_service.get_or_fetch(session, provider, changes["barcode"])
+    _check_food_id(changes.get("foodkeeper_id"))
+
+    # The picked food described the old name. A new name without a new pick ("Milk" ->
+    # "Chicken thighs") falls back to name matching; the app resends the ID to keep it.
+    if "name" in changes and changes["name"] != item.name and "foodkeeper_id" not in changes:
+        changes["foodkeeper_id"] = None
 
     # Compare against the stored values, so re-sending an unchanged field is a no-op.
     changed = {field for field in changes if changes[field] != getattr(item, field)}
