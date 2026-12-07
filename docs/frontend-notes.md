@@ -72,8 +72,15 @@ which the user can edit before applying. Never subtract silently.
 A single "+" button offering: barcode scan, search, photo, receipt scan.
 
 - Barcode: done on the backend (`GET /api/v1/products/{barcode}`).
-- Search: Open Food Facts has a text search API, but it has a stricter rate limit than
-  barcode reads, so it would need debouncing and caching. Check the current limits
-  before building it.
+- Add by name (built: `/add-item`): a form with name, location, quantity and an
+  optional free-text unit. Planned: as you type, suggest FoodKeeper foods from a new
+  `GET /api/v1/foods?q=` (reusing `match_food`), so a picked suggestion always gets an
+  expiry estimate. Names with no match are still allowed (leftovers, homemade food) but
+  get a "we can't estimate this, add a date" hint. FoodKeeper rather than Open Food Facts
+  text search: OFF lists packaged branded products (barcode scan covers those), misses
+  loose produce and leftovers, and its search rate limit is stricter than barcode reads.
+- Units stay free text. Possible extension: a dropdown next to the unit box to fill in
+  common metric and imperial units (g, kg, mL, L, oz, lb, cups, pcs). No per-food units:
+  there is no nutrient tracking, so amounts only need to make sense to the user.
 - Photo and receipt: the LLM vision feature (MVP item 7). `expo-camera` and
   `expo-image-picker` both work in Expo Go.
