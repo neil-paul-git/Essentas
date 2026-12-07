@@ -1,3 +1,4 @@
+import { router, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Animated, Modal, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -5,10 +6,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '@/components/Icon';
 import { makeStyles, useTheme } from '@/theme/ThemeProvider';
 
-const options: { icon: IconName; label: string; hint: string }[] = [
+// Options without an href are placeholders until their feature is built.
+const options: { icon: IconName; label: string; hint: string; href?: Href }[] = [
+  { icon: 'edit', label: 'Add by name', hint: 'Type a food and how much you have', href: '/add-item' },
   { icon: 'receipt', label: 'Receipt scan', hint: 'Add everything from a shopping receipt' },
   { icon: 'barcode', label: 'Barcode scan', hint: 'Scan a product barcode' },
-  { icon: 'search', label: 'Manual search', hint: 'Search for a food by name' },
 ];
 
 type Props = { visible: boolean; onClose: () => void };
@@ -48,7 +50,10 @@ export function AddSheet({ visible, onClose }: Props) {
         {options.map((option) => (
           <Pressable
             key={option.label}
-            onPress={onClose}
+            onPress={() => {
+              onClose();
+              if (option.href) router.push(option.href);
+            }}
             style={({ pressed }) => [styles.option, pressed && styles.pressed]}
             accessibilityRole="button"
           >

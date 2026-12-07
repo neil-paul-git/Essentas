@@ -14,6 +14,7 @@ const icons = {
   receipt: { ios: 'doc.text.viewfinder', android: 'receipt_long' },
   barcode: { ios: 'barcode.viewfinder', android: 'barcode_scanner' },
   search: { ios: 'magnifyingglass', android: 'search' },
+  edit: { ios: 'pencil', android: 'edit' },
   sparkles: { ios: 'sparkles', android: 'auto_awesome' },
   dice: { ios: 'dice', android: 'casino' },
   book: { ios: 'book', android: 'menu_book' },
