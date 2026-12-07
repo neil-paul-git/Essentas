@@ -3,13 +3,13 @@
 
 import type { Category, Item, Location } from '@/api/client';
 import type { IconName } from '@/components/Icon';
+import { toIsoDate } from '@/inventory/expiry';
 
 // Local "YYYY-MM-DD" for today plus n days.
 function inDays(n: number): string {
   const d = new Date();
   d.setDate(d.getDate() + n);
-  const pad = (x: number) => String(x).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return toIsoDate(d);
 }
 
 function dummyItem(

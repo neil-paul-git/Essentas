@@ -16,6 +16,13 @@ export function parseLocalDate(isoDate: string): Date {
   return new Date(year, month - 1, day);
 }
 
+// The reverse: a Date as local "YYYY-MM-DD". Not toISOString(), which converts to UTC
+// first, so an evening in the US would come out as tomorrow's date.
+export function toIsoDate(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
 export function localToday(): Date {
   const now = new Date();
   return new Date(now.getFullYear(), now.getMonth(), now.getDate());

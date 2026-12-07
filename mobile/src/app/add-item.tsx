@@ -1,9 +1,14 @@
+import DateTimePicker, {
+  DateTimePickerAndroid,
+  type DateTimePickerEvent,
+} from '@react-native-community/datetimepicker';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ApiError, createItem, type Location } from '@/api/client';
+import { localToday, toIsoDate } from '@/inventory/expiry';
 import { makeStyles, useTheme } from '@/theme/ThemeProvider';
 
 const locations: Location[] = ['fridge', 'freezer', 'pantry'];
@@ -21,17 +26,23 @@ function saveErrorMessage(error: unknown): string {
   return "Couldn't save. Check your connection and try again.";
 }
 
-// Modal form for typing an item in. The server fills in the category and, for now, always
-// estimates the expiry date from FoodKeeper.
+function formatDate(date: Date): string {
+  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+// Modal form for typing an item in. The server fills in the category, and estimates the
+// expiry date from FoodKeeper when none is given.
 export default function AddItemScreen() {
   const styles = useStyles();
-  const { colors } = useTheme();
+  const { colors, mode } = useTheme();
   const insets = useSafeAreaInsets();
 
   const [name, setName] = useState('');
   const [location, setLocation] = useState<Location>('fridge');
   const [quantity, setQuantity] = useState('1');
   const [unit, setUnit] = useState('');
+  const [expiry, setExpiry] = useState<Date | null>(null); // null = let the server estimate
+  const [showIosPicker, setShowIosPicker] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -51,6 +62,7 @@ export default function AddItemScreen() {
         location,
         quantity: amount,
         ...(unit.trim() && { unit: unit.trim() }),
+        ...(expiry && { expires_on: toIsoDate(expiry) }),
       });
       // My Food reloads when it regains focus, so the new item shows up there.
       router.back();
@@ -59,6 +71,25 @@ export default function AddItemScreen() {
       setError(saveErrorMessage(e));
       setSaving(false);
     }
+  };
+
+  const onPickDate = (event: DateTimePickerEvent, date?: Date) => {
+    if (event.type === 'set' && date) setExpiry(date);
+  };
+
+  // Android shows the picker as a system dialog, opened imperatively. iOS has no dialog,
+  // so the calendar is shown inline under the field and the field toggles it.
+  const openPicker = () => {
+    if (Platform.OS === 'android') {
+      DateTimePickerAndroid.open({ value: expiry ?? localToday(), mode: 'date', onChange: onPickDate });
+    } else {
+      setShowIosPicker((open) => !open);
+    }
+  };
+
+  const clearExpiry = () => {
+    setExpiry(null);
+    setShowIosPicker(false);
   };
 
   return (
@@ -136,7 +167,38 @@ export default function AddItemScreen() {
         </View>
       </View>
 
-      <Text style={styles.hint}>We&apos;ll estimate the expiry date for you.</Text>
+      <Text style={styles.label}>Expiry date (optional)</Text>
+      <View style={styles.row}>
+        <Pressable
+          onPress={openPicker}
+          disabled={saving}
+          style={[styles.input, styles.dateField]}
+          accessibilityRole="button"
+          accessibilityLabel="Expiry date"
+        >
+          <Text style={expiry ? styles.dateText : styles.datePlaceholder}>
+            {expiry ? formatDate(expiry) : 'Pick a date'}
+          </Text>
+        </Pressable>
+        {expiry && (
+          <Pressable onPress={clearExpiry} disabled={saving} accessibilityRole="button" hitSlop={8}>
+            <Text style={styles.cancel}>Clear</Text>
+          </Pressable>
+        )}
+      </View>
+      {Platform.OS === 'ios' && showIosPicker && (
+        <DateTimePicker
+          value={expiry ?? localToday()}
+          mode="date"
+          display="inline"
+          onChange={onPickDate}
+          themeVariant={mode}
+          accentColor={colors.accent}
+        />
+      )}
+      {!expiry && (
+        <Text style={styles.hint}>Leave it blank and we&apos;ll estimate it for you.</Text>
+      )}
 
       {error && (
         <Text style={styles.error} accessibilityRole="alert">
@@ -191,9 +253,12 @@ const useStyles = makeStyles((t) => ({
   segmentOn: { borderColor: t.colors.accent, backgroundColor: t.colors.accentSoft },
   segmentText: { color: t.colors.textMuted, fontSize: 15, textTransform: 'capitalize' },
   segmentTextOn: { color: t.colors.accent, fontWeight: '700' },
-  row: { flexDirection: 'row', gap: t.spacing.md },
+  row: { flexDirection: 'row', alignItems: 'center', gap: t.spacing.md },
   rowField: { flex: 1, gap: t.spacing.sm },
-  hint: { color: t.colors.textFaint, fontSize: 13, marginTop: t.spacing.sm },
+  dateField: { flex: 1 },
+  dateText: { color: t.colors.text, fontSize: 16 },
+  datePlaceholder: { color: t.colors.textFaint, fontSize: 16 },
+  hint: { color: t.colors.textFaint, fontSize: 13 },
   error: { color: t.colors.danger, fontSize: 14 },
   button: {
     backgroundColor: t.colors.accent,
