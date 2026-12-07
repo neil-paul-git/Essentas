@@ -75,3 +75,48 @@ export type MeResponse = {
 export function getMe(): Promise<MeResponse> {
   return apiGet<MeResponse>('/me');
 }
+
+// Mirror Location and Category in backend/app/models/item.py.
+export type Location = 'fridge' | 'freezer' | 'pantry';
+
+export type Category =
+  | 'dairy_eggs'
+  | 'meat_poultry'
+  | 'seafood'
+  | 'fruit'
+  | 'vegetables'
+  | 'bakery'
+  | 'grains_pasta'
+  | 'plant_protein'
+  | 'condiments_canned'
+  | 'drinks'
+  | 'prepared'
+  | 'frozen'
+  | 'snacks'
+  | 'pantry_baking'
+  | 'other';
+
+// Mirrors ItemRead in backend/app/schemas/item.py. Dates are "YYYY-MM-DD" strings; parse
+// them with parseLocalDate (src/inventory/expiry.ts), not new Date().
+export type Item = {
+  id: string;
+  name: string;
+  location: Location;
+  category: Category;
+  quantity: number;
+  unit: string | null;
+  added_on: string;
+  stored_since: string | null;
+  expires_on: string | null; // for an estimate, the early end of the range
+  expiry_estimated: boolean;
+  expires_on_latest: string | null; // late end of an estimate; null for confirmed dates
+  created_at: string;
+  updated_at: string;
+  barcode: string | null;
+  product: { name: string | null; brand: string | null; image_url: string | null } | null;
+};
+
+// Soonest expiry first; items with no expiry date come last.
+export function listItems(): Promise<Item[]> {
+  return apiGet<Item[]>('/items?sort=expiring');
+}

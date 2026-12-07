@@ -4,7 +4,8 @@ import { Pressable, Text, View } from 'react-native';
 import { FoodRow } from '@/components/FoodRow';
 import { Icon } from '@/components/Icon';
 import { Screen, SectionTitle } from '@/components/Screen';
-import { dummyItems, dummyRecipes, expiryStatus } from '@/data/dummy';
+import { dummyItems, dummyRecipes } from '@/data/dummy';
+import { expiryStatus } from '@/inventory/expiry';
 import { makeStyles, useTheme } from '@/theme/ThemeProvider';
 
 // Overview: a few counts, the items to use first, and one recipe idea. Content is TBD.
@@ -12,9 +13,10 @@ export default function HomeScreen() {
   const styles = useStyles();
   const { colors } = useTheme();
 
-  const expired = dummyItems.filter((i) => expiryStatus(i.expiresInDays) === 'expired').length;
-  const soon = dummyItems.filter((i) => expiryStatus(i.expiresInDays) === 'soon').length;
-  const useFirst = dummyItems.filter((i) => i.expiresInDays <= 2);
+  const expired = dummyItems.filter((i) => expiryStatus(i) === 'expired').length;
+  const soon = dummyItems.filter((i) => expiryStatus(i) === 'soon').length;
+  // Placeholder until task 4 loads GET /items?expires_by=...
+  const useFirst = dummyItems.filter((i) => expiryStatus(i) !== 'fine');
   const idea = dummyRecipes[0];
 
   return (

@@ -1,18 +1,44 @@
-// Placeholder content for the static screens. Replaced by API data when inventory and
-// recipes are wired up. Dates are stored as "days from today" so the labels stay believable.
+// Placeholder content for the screens not yet wired to the API. Item dates are built from
+// "days from today" so the labels stay believable.
 
+import type { Category, Item, Location } from '@/api/client';
 import type { IconName } from '@/components/Icon';
 
-export type Location = 'fridge' | 'freezer' | 'pantry';
+// Local "YYYY-MM-DD" for today plus n days.
+function inDays(n: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  const pad = (x: number) => String(x).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
 
-export type DummyItem = {
-  id: string;
-  name: string;
-  quantity: string;
-  location: Location;
-  icon: IconName;
-  expiresInDays: number;
-};
+function dummyItem(
+  id: string,
+  name: string,
+  quantity: number,
+  unit: string | null,
+  location: Location,
+  category: Category,
+  expiresInDays: number,
+): Item {
+  return {
+    id,
+    name,
+    location,
+    category,
+    quantity,
+    unit,
+    added_on: inDays(-3),
+    stored_since: null,
+    expires_on: inDays(expiresInDays),
+    expiry_estimated: false,
+    expires_on_latest: null,
+    created_at: '',
+    updated_at: '',
+    barcode: null,
+    product: null,
+  };
+}
 
 export type DummyRecipe = {
   id: string;
@@ -22,17 +48,17 @@ export type DummyRecipe = {
   icon: IconName;
 };
 
-export const dummyItems: DummyItem[] = [
-  { id: '1', name: 'Greek yogurt', quantity: '1 tub', location: 'fridge', icon: 'dairy', expiresInDays: -1 },
-  { id: '2', name: 'Baby spinach', quantity: '1 bag', location: 'fridge', icon: 'produce', expiresInDays: 0 },
-  { id: '3', name: 'Chicken thighs', quantity: '500 g', location: 'fridge', icon: 'meat', expiresInDays: 1 },
-  { id: '4', name: 'Leftover curry', quantity: '2 portions', location: 'fridge', icon: 'leftovers', expiresInDays: 2 },
-  { id: '5', name: 'Sourdough loaf', quantity: '1/2 loaf', location: 'pantry', icon: 'bakery', expiresInDays: 3 },
-  { id: '6', name: 'Whole milk', quantity: '1 L', location: 'fridge', icon: 'dairy', expiresInDays: 5 },
-  { id: '7', name: 'Carrots', quantity: '6', location: 'fridge', icon: 'produce', expiresInDays: 12 },
-  { id: '8', name: 'Orange juice', quantity: '1 carton', location: 'fridge', icon: 'drinks', expiresInDays: 9 },
-  { id: '9', name: 'Frozen salmon', quantity: '2 fillets', location: 'freezer', icon: 'meat', expiresInDays: 60 },
-  { id: '10', name: 'Rolled oats', quantity: '1 kg', location: 'pantry', icon: 'produce', expiresInDays: 180 },
+export const dummyItems: Item[] = [
+  dummyItem('1', 'Greek yogurt', 1, 'tub', 'fridge', 'dairy_eggs', -1),
+  dummyItem('2', 'Baby spinach', 1, 'bag', 'fridge', 'vegetables', 0),
+  dummyItem('3', 'Chicken thighs', 500, 'g', 'fridge', 'meat_poultry', 1),
+  dummyItem('4', 'Leftover curry', 2, 'portions', 'fridge', 'prepared', 2),
+  dummyItem('5', 'Sourdough loaf', 0.5, 'loaf', 'pantry', 'bakery', 3),
+  dummyItem('6', 'Whole milk', 1, 'L', 'fridge', 'dairy_eggs', 5),
+  dummyItem('7', 'Carrots', 6, null, 'fridge', 'vegetables', 12),
+  dummyItem('8', 'Orange juice', 1, 'carton', 'fridge', 'drinks', 9),
+  dummyItem('9', 'Frozen salmon', 2, 'fillets', 'freezer', 'seafood', 60),
+  dummyItem('10', 'Rolled oats', 1, 'kg', 'pantry', 'grains_pasta', 180),
 ];
 
 export const dummyRecipes: DummyRecipe[] = [
@@ -41,20 +67,3 @@ export const dummyRecipes: DummyRecipe[] = [
   { id: '3', title: 'Overnight oats with yogurt', minutes: 5, uses: ['Rolled oats', 'Greek yogurt', 'Whole milk'], icon: 'dairy' },
   { id: '4', title: 'Roasted carrot soup', minutes: 40, uses: ['Carrots', 'Whole milk'], icon: 'produce' },
 ];
-
-export type ExpiryStatus = 'expired' | 'soon' | 'fine';
-
-// Simplified version of the rules in docs/frontend-notes.md (no estimate ranges yet).
-export function expiryStatus(days: number): ExpiryStatus {
-  if (days < 0) return 'expired';
-  if (days <= 1) return 'soon';
-  return 'fine';
-}
-
-export function expiryText(days: number): string {
-  if (days < -1) return `Expired ${-days} days ago`;
-  if (days === -1) return 'Expired yesterday';
-  if (days === 0) return 'Expires today';
-  if (days === 1) return 'Expires tomorrow';
-  return `${days} days left`;
-}

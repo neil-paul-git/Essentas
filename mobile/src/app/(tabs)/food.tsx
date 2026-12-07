@@ -11,7 +11,7 @@ import { makeStyles, useTheme } from '@/theme/ThemeProvider';
 export default function FoodScreen() {
   const styles = useStyles();
   const { colors } = useTheme();
-  const items = [...dummyItems].sort((a, b) => a.expiresInDays - b.expiresInDays);
+  const items = [...dummyItems].sort((a, b) => (a.expires_on ?? '').localeCompare(b.expires_on ?? ''));
 
   return (
     <Screen title="My Food" subtitle={`${items.length} items in your kitchen`}>

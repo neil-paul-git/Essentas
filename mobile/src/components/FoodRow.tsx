@@ -1,31 +1,57 @@
 import { Text, View } from 'react-native';
 
-import { Icon } from '@/components/Icon';
-import { expiryStatus, expiryText, type DummyItem } from '@/data/dummy';
+import type { Category, Item } from '@/api/client';
+import { Icon, type IconName } from '@/components/Icon';
+import { expiryLabel, expiryStatus } from '@/inventory/expiry';
 import { makeStyles, useTheme } from '@/theme/ThemeProvider';
 
+// 15 categories, 6 food icons: the closest match until there are more icons.
+const categoryIcons: Record<Category, IconName> = {
+  dairy_eggs: 'dairy',
+  meat_poultry: 'meat',
+  seafood: 'meat',
+  fruit: 'produce',
+  vegetables: 'produce',
+  bakery: 'bakery',
+  grains_pasta: 'bakery',
+  plant_protein: 'produce',
+  condiments_canned: 'leftovers',
+  drinks: 'drinks',
+  prepared: 'leftovers',
+  frozen: 'leftovers',
+  snacks: 'bakery',
+  pantry_baking: 'bakery',
+  other: 'food',
+};
+
+// "1.5 kg", "2", "1 bag". Rounding hides float noise such as 0.30000000000000004.
+function quantityText(item: Item): string {
+  const amount = String(Math.round(item.quantity * 100) / 100);
+  return item.unit ? `${amount} ${item.unit}` : amount;
+}
+
 // One inventory item: icon tile, name, quantity and location, and an expiry label.
-export function FoodRow({ item }: { item: DummyItem }) {
+export function FoodRow({ item }: { item: Item }) {
   const styles = useStyles();
   const { colors } = useTheme();
-  const status = expiryStatus(item.expiresInDays);
+  const status = expiryStatus(item);
   const statusColor =
     status === 'expired' ? colors.danger : status === 'soon' ? colors.caution : colors.textMuted;
 
   return (
     <View style={styles.row}>
       <View style={styles.tile}>
-        <Icon name={item.icon} size={22} color={colors.accent} />
+        <Icon name={categoryIcons[item.category]} size={22} color={colors.accent} />
       </View>
       <View style={styles.body}>
         <Text style={styles.name} numberOfLines={1}>
           {item.name}
         </Text>
         <Text style={styles.meta}>
-          {item.quantity} · {item.location}
+          {quantityText(item)} · {item.location}
         </Text>
       </View>
-      <Text style={[styles.expiry, { color: statusColor }]}>{expiryText(item.expiresInDays)}</Text>
+      <Text style={[styles.expiry, { color: statusColor }]}>{expiryLabel(item)}</Text>
     </View>
   );
 }
