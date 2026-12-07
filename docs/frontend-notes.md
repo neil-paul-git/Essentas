@@ -73,9 +73,11 @@ A single "+" button offering: barcode scan, search, photo, receipt scan.
 
 - Barcode: done on the backend (`GET /api/v1/products/{barcode}`).
 - Add by name (built: `/add-item`): a form with name, location, quantity and an
-  optional free-text unit. Planned: as you type, suggest FoodKeeper foods from a new
-  `GET /api/v1/foods?q=` (reusing `match_food`), so a picked suggestion always gets an
-  expiry estimate. Names with no match are still allowed (leftovers, homemade food) but
+  optional free-text unit. Planned: as you type, suggest FoodKeeper foods from
+  `GET /api/v1/foods?q=` (built: word-prefix search in `app.services.food_search`). The
+  picked food's `id` must be sent with the item (planned `foodkeeper_id`), because 99
+  FoodKeeper names are shared ("Cheese" has five entries) and re-matching by name picks
+  the wrong food for about a quarter of them. Names with no match are still allowed (leftovers, homemade food) but
   get a "we can't estimate this, add a date" hint. FoodKeeper rather than Open Food Facts
   text search: OFF lists packaged branded products (barcode scan covers those), misses
   loose produce and leftovers, and its search rate limit is stricter than barcode reads.
