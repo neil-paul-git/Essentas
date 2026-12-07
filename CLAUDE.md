@@ -115,6 +115,7 @@ I'm new to Claude Code and want **small, reviewable steps**.
 - [x] Static screens + navigation: dummy login, tab bar (Home, My Food, +, Recipes, Settings), add sheet; theme tokens in `mobile/src/theme/`
 - [x] Expo auth (Supabase sign-in/sign-up, token sent to the API, Settings shows `GET /me`); forgot-password screen built but blocked until custom SMTP (needs a domain) lets the Reset Password template send `{{ .Token }}`
 - [ ] Recipe suggestions (LLM)
+- [ ] "Cooked this": subtract a recipe's ingredients for x servings (see "Using up food" in docs/frontend-notes.md)
 - [ ] Photo recognition (LLM vision)
 
 Update this checklist when a milestone is done.

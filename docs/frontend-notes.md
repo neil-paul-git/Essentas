@@ -44,6 +44,29 @@ should never push anyone to eat food that has gone off.
   small note such as "Butter may contain nuts, check the label". Traces never hide a
   recipe or count as the allergen itself.
 
+## Using up food
+
+Planned; not built yet. Inventory has to go down as well as up.
+
+**Manual (build with "edit and delete an item", frontend task 3).** From an item:
+"Used some" (lower the quantity), "Used it all" and "Threw it away" (remove it).
+Uses the existing `PATCH /items/{id}` (quantity) and `DELETE /items/{id}`; a quantity
+that reaches 0 removes the item. No backend change needed for this part.
+
+**From a recipe (build right after LLM recipe suggestions, MVP item 6).** A "Cooked this"
+button with a servings picker works out how much of each inventory item the recipe used
+for x servings, then shows a **confirmation sheet** listing each proposed deduction,
+which the user can edit before applying. Never subtract silently.
+- The recipe response must reference inventory items by `id` with an amount per serving
+  in the item's own unit, so plan for this when designing the recipe schema.
+- Units won't always match ("200 g" of spinach vs. "1 bag"); when they don't, the sheet
+  asks the user instead of guessing.
+- Needs a new batch endpoint (e.g. `POST /items/consume`) that applies every deduction in
+  one transaction, so a half-applied recipe can't happen.
+
+**Later idea (post-MVP, needs a schema change):** record *why* food left the inventory
+(eaten vs. thrown away) as events, to show "food saved vs. wasted" stats.
+
 ## Adding items (far future)
 
 A single "+" button offering: barcode scan, search, photo, receipt scan.
