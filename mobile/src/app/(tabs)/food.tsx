@@ -1,4 +1,4 @@
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 
@@ -84,7 +84,11 @@ export default function FoodScreen() {
       )}
 
       {items.map((item) => (
-        <FoodRow key={item.id} item={item} />
+        <FoodRow
+          key={item.id}
+          item={item}
+          onPress={() => router.push({ pathname: '/add-item', params: { id: item.id } })}
+        />
       ))}
 
       {items.length > 0 && (

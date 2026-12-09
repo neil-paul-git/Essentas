@@ -33,7 +33,11 @@ async function authHeaders(): Promise<Record<string, string>> {
 }
 
 // All requests go through here, so timeout, auth and error handling live in one place.
-async function apiRequest<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+async function apiRequest<T>(
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+  path: string,
+  body?: unknown,
+): Promise<T> {
   const url = `${apiBaseUrl()}${path}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
@@ -52,6 +56,8 @@ async function apiRequest<T>(method: 'GET' | 'POST', path: string, body?: unknow
     if (!response.ok) {
       throw new ApiError(`${response.status} from ${method} ${url}`, response.status);
     }
+    // 204 No Content (e.g. DELETE) has an empty body, which response.json() would reject.
+    if (response.status === 204) return undefined as T;
     return (await response.json()) as T;
   } catch (error) {
     if (error instanceof ApiError) throw error;
@@ -68,6 +74,14 @@ export function apiGet<T>(path: string): Promise<T> {
 
 export function apiPost<T>(path: string, body: unknown): Promise<T> {
   return apiRequest<T>('POST', path, body);
+}
+
+export function apiPatch<T>(path: string, body: unknown): Promise<T> {
+  return apiRequest<T>('PATCH', path, body);
+}
+
+export function apiDelete(path: string): Promise<void> {
+  return apiRequest<void>('DELETE', path);
 }
 
 // Mirrors HealthResponse in backend/app/schemas/health.py.
@@ -150,6 +164,31 @@ export type ItemCreate = {
 
 export function createItem(data: ItemCreate): Promise<Item> {
   return apiPost<Item>('/items', data);
+}
+
+export function getItem(id: string): Promise<Item> {
+  return apiGet<Item>(`/items/${encodeURIComponent(id)}`);
+}
+
+// Mirrors ItemUpdate in backend/app/schemas/item.py. Only the fields sent are changed;
+// null clears an optional field. Sending expires_on (a date or null) marks the expiry as
+// the user's own, so leave it out unless the user changed it. A new name without
+// foodkeeper_id unlinks the picked food, so resend the id to keep it.
+export type ItemUpdate = {
+  name?: string;
+  location?: Location;
+  quantity?: number;
+  unit?: string | null;
+  expires_on?: string | null;
+  foodkeeper_id?: number | null;
+};
+
+export function updateItem(id: string, changes: ItemUpdate): Promise<Item> {
+  return apiPatch<Item>(`/items/${encodeURIComponent(id)}`, changes);
+}
+
+export function deleteItem(id: string): Promise<void> {
+  return apiDelete(`/items/${encodeURIComponent(id)}`);
 }
 
 // Mirrors FoodKeeperFood in backend/app/schemas/spoilage.py. Several foods share a name

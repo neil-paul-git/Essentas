@@ -2,14 +2,33 @@ import DateTimePicker, {
   DateTimePickerAndroid,
   type DateTimePickerEvent,
 } from '@react-native-community/datetimepicker';
-import { router } from 'expo-router';
-import { useState } from 'react';
-import { Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ApiError, createItem, type FoodSuggestion, type Location } from '@/api/client';
+import {
+  ApiError,
+  createItem,
+  deleteItem,
+  getItem,
+  updateItem,
+  type FoodSuggestion,
+  type Item,
+  type ItemUpdate,
+  type Location,
+} from '@/api/client';
 import { Icon } from '@/components/Icon';
-import { localToday, toIsoDate } from '@/inventory/expiry';
+import { localToday, parseLocalDate, toIsoDate } from '@/inventory/expiry';
 import { useFoodSuggestions } from '@/inventory/useFoodSuggestions';
 import { makeStyles, useTheme } from '@/theme/ThemeProvider';
 
@@ -18,14 +37,19 @@ const locations: Location[] = ['fridge', 'freezer', 'pantry'];
 // Mirrors the Quantity limits in backend/app/schemas/item.py.
 const MAX_QUANTITY = 100_000;
 
-function saveErrorMessage(error: unknown): string {
+function requestErrorMessage(error: unknown, action = 'save'): string {
   if (error instanceof ApiError && error.status === 401) {
     return 'Your session has expired. Sign out and sign in again.';
   }
   if (error instanceof ApiError && error.status === 422) {
     return 'Some details look wrong. Check them and try again.';
   }
-  return "Couldn't save. Check your connection and try again.";
+  return `Couldn't ${action}. Check your connection and try again.`;
+}
+
+function loadErrorMessage(error: unknown): string {
+  if (error instanceof ApiError && error.status === 404) return 'This item no longer exists.';
+  return requestErrorMessage(error, 'load this item');
 }
 
 function foodLabel(food: FoodSuggestion): string {
@@ -37,11 +61,14 @@ function formatDate(date: Date): string {
 }
 
 // Modal form for typing an item in. The server fills in the category, and estimates the
-// expiry date from FoodKeeper when none is given.
+// expiry date from FoodKeeper when none is given. With an `id` param it edits that item.
 export default function AddItemScreen() {
   const styles = useStyles();
   const { colors, mode } = useTheme();
   const insets = useSafeAreaInsets();
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const editing = Boolean(id);
+  const [original, setOriginal] = useState<Item | null>(null); // the item as loaded
 
   const [name, setName] = useState('');
   // The FoodKeeper food picked from the suggestions. Typing in the name clears it, so a
@@ -55,6 +82,38 @@ export default function AddItemScreen() {
   const [showIosPicker, setShowIosPicker] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // In edit mode, load the item and fill in the form with it.
+  useEffect(() => {
+    if (!id) return;
+    let active = true;
+    getItem(id)
+      .then((item) => {
+        if (!active) return;
+        setOriginal(item);
+        setName(item.name);
+        // Picking a food sets the name to the food's name and renaming clears the pick,
+        // so a linked item's name is the food's name. (The subtitle isn't in ItemRead.)
+        setPicked(
+          item.foodkeeper_id
+            ? { id: item.foodkeeper_id, name: item.name, subtitle: null, category: null }
+            : null,
+        );
+        setLocation(item.location);
+        setQuantity(String(Math.round(item.quantity * 100) / 100));
+        setUnit(item.unit ?? '');
+        // Only a date the user set goes in the field; an estimate is shown as a hint.
+        const ownDate = item.expiry_estimated ? null : item.expires_on;
+        setExpiry(ownDate ? parseLocalDate(ownDate) : null);
+      })
+      .catch((e: unknown) => {
+        console.warn('Loading item failed:', e);
+        if (active) setError(loadErrorMessage(e));
+      });
+    return () => {
+      active = false;
+    };
+  }, [id]);
 
   const changeName = (text: string) => {
     setName(text);
@@ -77,6 +136,19 @@ export default function AddItemScreen() {
     setError(null);
     setSaving(true); // also disables Save, so a double tap can't add the item twice
     try {
+      if (original) {
+        const changes = editChanges(original, {
+          name: name.trim(),
+          location,
+          quantity: amount,
+          unit: unit.trim() || null,
+          expires_on: expiry ? toIsoDate(expiry) : null,
+          foodkeeper_id: picked?.id ?? null,
+        });
+        if (Object.keys(changes).length > 0) await updateItem(original.id, changes);
+        router.back();
+        return;
+      }
       await createItem({
         name: name.trim(),
         location,
@@ -89,9 +161,31 @@ export default function AddItemScreen() {
       router.back();
     } catch (e) {
       console.warn('Saving item failed:', e);
-      setError(saveErrorMessage(e));
+      setError(requestErrorMessage(e));
       setSaving(false);
     }
+  };
+
+  const handleDelete = async () => {
+    if (!original) return;
+    setError(null);
+    setSaving(true);
+    try {
+      await deleteItem(original.id);
+      router.back();
+    } catch (e) {
+      console.warn('Deleting item failed:', e);
+      setError(requestErrorMessage(e, 'delete'));
+      setSaving(false);
+    }
+  };
+
+  const confirmDelete = () => {
+    if (!original) return;
+    Alert.alert(`Delete ${original.name}?`, 'It will be removed from your kitchen.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: handleDelete },
+    ]);
   };
 
   const onPickDate = (event: DateTimePickerEvent, date?: Date) => {
@@ -113,24 +207,50 @@ export default function AddItemScreen() {
     setShowIosPicker(false);
   };
 
+  // An estimate isn't put in the date field (saving it would turn it into the user's own
+  // date), so it's shown as the field's placeholder instead.
+  const estimate =
+    original?.expiry_estimated && original.expires_on ? parseLocalDate(original.expires_on) : null;
+
+  const header = (
+    <View style={styles.header}>
+      <Text style={styles.title}>{editing ? 'Edit food' : 'Add food'}</Text>
+      <Pressable onPress={() => router.back()} accessibilityRole="button" hitSlop={8}>
+        <Text style={styles.cancel}>Cancel</Text>
+      </Pressable>
+    </View>
+  );
+
+  const contentStyle = [
+    styles.content,
+    // An iOS modal is a card that already starts below the status bar; on Android it
+    // covers the whole screen, so it needs the top inset.
+    { paddingTop: (Platform.OS === 'ios' ? 0 : insets.top) + 16 },
+  ];
+
+  if (editing && !original) {
+    return (
+      <ScrollView style={styles.scroll} contentContainerStyle={contentStyle}>
+        {header}
+        {error ? (
+          <Text style={styles.error} accessibilityRole="alert">
+            {error}
+          </Text>
+        ) : (
+          <ActivityIndicator color={colors.accent} />
+        )}
+      </ScrollView>
+    );
+  }
+
   return (
     <ScrollView
       style={styles.scroll}
-      // An iOS modal is a card that already starts below the status bar; on Android it
-      // covers the whole screen, so it needs the top inset.
-      contentContainerStyle={[
-        styles.content,
-        { paddingTop: (Platform.OS === 'ios' ? 0 : insets.top) + 16 },
-      ]}
+      contentContainerStyle={contentStyle}
       // Without this, the first tap on Save only closes the keyboard.
       keyboardShouldPersistTaps="handled"
     >
-      <View style={styles.header}>
-        <Text style={styles.title}>Add food</Text>
-        <Pressable onPress={() => router.back()} accessibilityRole="button" hitSlop={8}>
-          <Text style={styles.cancel}>Cancel</Text>
-        </Pressable>
-      </View>
+      {header}
 
       <Text style={styles.label}>Name</Text>
       <TextInput
@@ -140,7 +260,7 @@ export default function AddItemScreen() {
         value={name}
         onChangeText={changeName}
         editable={!saving}
-        autoFocus
+        autoFocus={!editing}
         maxLength={200}
       />
       {picked ? (
@@ -231,7 +351,11 @@ export default function AddItemScreen() {
           accessibilityLabel="Expiry date"
         >
           <Text style={expiry ? styles.dateText : styles.datePlaceholder}>
-            {expiry ? formatDate(expiry) : 'Pick a date'}
+            {expiry
+              ? formatDate(expiry)
+              : estimate
+                ? `Estimated: ${formatDate(estimate)}`
+                : 'Pick a date'}
           </Text>
         </Pressable>
         {expiry && (
@@ -250,7 +374,11 @@ export default function AddItemScreen() {
           accentColor={colors.accent}
         />
       )}
+      {!expiry && estimate && (
+        <Text style={styles.hint}>This is our estimate. Pick a date to set your own.</Text>
+      )}
       {!expiry &&
+        !editing &&
         (noMatch ? (
           <Text style={[styles.hint, styles.caution]}>No match found. Adding a date is safer.</Text>
         ) : (
@@ -271,6 +399,17 @@ export default function AddItemScreen() {
       >
         <Text style={styles.buttonText}>{saving ? 'Saving…' : 'Save'}</Text>
       </Pressable>
+
+      {editing && (
+        <Pressable
+          onPress={confirmDelete}
+          disabled={saving}
+          style={({ pressed }) => [styles.deleteButton, (pressed || saving) && styles.pressed]}
+          accessibilityRole="button"
+        >
+          <Text style={styles.deleteText}>Delete</Text>
+        </Pressable>
+      )}
     </ScrollView>
   );
 }
@@ -346,4 +485,26 @@ const useStyles = makeStyles((t) => ({
   },
   pressed: { opacity: 0.8 },
   buttonText: { color: t.colors.onAccent, fontSize: 16, fontWeight: '700' },
+  deleteButton: { paddingVertical: 15, alignItems: 'center' },
+  deleteText: { color: t.colors.danger, fontSize: 16, fontWeight: '700' },
 }));
+
+type EditValues = Required<ItemUpdate>;
+
+// The PATCH body: only the fields that differ from the loaded item. Leaving expires_on
+// out when it's unchanged matters most: sending an estimate back would mark it as the
+// user's own date, and the item would never be re-estimated again.
+function editChanges(original: Item, form: EditValues): ItemUpdate {
+  const changes: ItemUpdate = {};
+  if (form.name !== original.name) changes.name = form.name;
+  if (form.location !== original.location) changes.location = form.location;
+  if (form.quantity !== original.quantity) changes.quantity = form.quantity;
+  if (form.unit !== original.unit) changes.unit = form.unit;
+  const ownDate = original.expiry_estimated ? null : original.expires_on;
+  if (form.expires_on !== ownDate) changes.expires_on = form.expires_on;
+  // Resent with a rename, since a new name without it unlinks the food on the server.
+  if (form.foodkeeper_id !== original.foodkeeper_id || changes.name) {
+    changes.foodkeeper_id = form.foodkeeper_id;
+  }
+  return changes;
+}

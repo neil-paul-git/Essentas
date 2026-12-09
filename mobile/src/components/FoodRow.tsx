@@ -1,4 +1,4 @@
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import type { Category, Item } from '@/api/client';
 import { Icon, type IconName } from '@/components/Icon';
@@ -31,7 +31,7 @@ function quantityText(item: Item): string {
 }
 
 // One inventory item: icon tile, name, quantity and location, and an expiry label.
-export function FoodRow({ item }: { item: Item }) {
+export function FoodRow({ item, onPress }: { item: Item; onPress?: () => void }) {
   const styles = useStyles();
   const { colors } = useTheme();
   const status = expiryStatus(item);
@@ -39,7 +39,12 @@ export function FoodRow({ item }: { item: Item }) {
     status === 'expired' ? colors.danger : status === 'soon' ? colors.caution : colors.textMuted;
 
   return (
-    <View style={styles.row}>
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
+      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+      accessibilityRole={onPress ? 'button' : undefined}
+    >
       <View style={styles.tile}>
         <Icon name={categoryIcons[item.category]} size={22} color={colors.accent} />
       </View>
@@ -52,7 +57,7 @@ export function FoodRow({ item }: { item: Item }) {
         </Text>
       </View>
       <Text style={[styles.expiry, { color: statusColor }]}>{expiryLabel(item)}</Text>
-    </View>
+    </Pressable>
   );
 }
 
@@ -67,6 +72,7 @@ const useStyles = makeStyles((t) => ({
     borderWidth: 1,
     borderColor: t.colors.border,
   },
+  pressed: { opacity: 0.7 },
   tile: {
     width: 44,
     height: 44,
