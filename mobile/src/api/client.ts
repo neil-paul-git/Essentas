@@ -165,8 +165,23 @@ export type ItemCreate = {
   foodkeeper_id?: number; // a FoodSuggestion id: the estimate then uses exactly that food
 };
 
+// Goes up after every add, edit or delete, so screens can tell their data may be out of
+// date (see src/lib/useFocusLoad.ts). It also goes up when the request fails: a request
+// that timed out may still have reached the server, and one extra reload is cheap.
+let inventoryChanges = 0;
+
+export function inventoryVersion(): number {
+  return inventoryChanges;
+}
+
+function changesInventory<T>(request: Promise<T>): Promise<T> {
+  return request.finally(() => {
+    inventoryChanges += 1;
+  });
+}
+
 export function createItem(data: ItemCreate): Promise<Item> {
-  return apiPost<Item>('/items', data);
+  return changesInventory(apiPost<Item>('/items', data));
 }
 
 // Mirrors ItemCount in backend/app/schemas/item.py.
@@ -192,11 +207,11 @@ export type ItemUpdate = {
 };
 
 export function updateItem(id: string, changes: ItemUpdate): Promise<Item> {
-  return apiPatch<Item>(`/items/${encodeURIComponent(id)}`, changes);
+  return changesInventory(apiPatch<Item>(`/items/${encodeURIComponent(id)}`, changes));
 }
 
 export function deleteItem(id: string): Promise<void> {
-  return apiDelete(`/items/${encodeURIComponent(id)}`);
+  return changesInventory(apiDelete(`/items/${encodeURIComponent(id)}`));
 }
 
 // Mirrors FoodKeeperFood in backend/app/schemas/spoilage.py. Several foods share a name
