@@ -100,6 +100,10 @@ def list_items(session: Session, user_id: UUID, params: ItemListParams) -> list[
     return items_repo.list_for_user(session, user_id, params)
 
 
+def count_items(session: Session, user_id: UUID) -> int:
+    return items_repo.count_for_user(session, user_id)
+
+
 def get_item(session: Session, user_id: UUID, item_id: UUID) -> Item:
     item = items_repo.get_for_user(session, user_id, item_id)
     if item is None:

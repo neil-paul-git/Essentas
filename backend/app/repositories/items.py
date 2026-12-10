@@ -52,6 +52,13 @@ def list_for_user(session: Session, user_id: UUID, params: ItemListParams) -> li
     return list(session.exec(statement))
 
 
+def count_for_user(session: Session, user_id: UUID) -> int:
+    # COUNT in the database: no rows are loaded. items.user_id is indexed, so Postgres
+    # only reads this user's part of the index.
+    statement = select(func.count()).select_from(Item).where(Item.user_id == user_id)
+    return session.exec(statement).one()
+
+
 def get_for_user(session: Session, user_id: UUID, item_id: UUID) -> Item | None:
     # Filtering on user_id here (not checking afterwards) means another user's item
     # is simply "not found".

@@ -99,6 +99,10 @@ class ItemListParams(BaseModel):
     sort: ItemSort = ItemSort.NEWEST
 
 
+class ItemCount(BaseModel):
+    total: int
+
+
 class ProductSummary(BaseModel):
     """The bits of a product the inventory screen needs."""
 

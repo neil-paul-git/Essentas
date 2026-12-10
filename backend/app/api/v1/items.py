@@ -4,7 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, Query, status
 
 from app.api.deps import CurrentUserDep, FoodDataProviderDep, SessionDep
-from app.schemas.item import ItemCreate, ItemListParams, ItemRead, ItemUpdate
+from app.schemas.item import ItemCount, ItemCreate, ItemListParams, ItemRead, ItemUpdate
 from app.services import items as items_service
 
 router = APIRouter(prefix="/items", tags=["items"])
@@ -26,6 +26,14 @@ def list_items(
     ?expires_by=<tomorrow>&sort=expiring (already-expired items are included)."""
     items = items_service.list_items(session, user.id, params)
     return [ItemRead.model_validate(item) for item in items]
+
+
+# Must stay above /{item_id}: routes are matched in order, and "count" would otherwise be
+# taken for an item id (and rejected with 422 for not being a UUID).
+@router.get("/count", response_model=ItemCount)
+def count_items(user: CurrentUserDep, session: SessionDep) -> ItemCount:
+    """How many items the caller has, for Home's "Other Items" tile."""
+    return ItemCount(total=items_service.count_items(session, user.id))
 
 
 @router.get("/{item_id}", response_model=ItemRead)
