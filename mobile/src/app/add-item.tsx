@@ -21,11 +21,13 @@ import {
   createItem,
   deleteItem,
   getItem,
+  getProduct,
   updateItem,
   type FoodSuggestion,
   type Item,
   type ItemUpdate,
   type Location,
+  type Product,
 } from '@/api/client';
 import { Icon } from '@/components/Icon';
 import { localToday, parseLocalDate, toIsoDate } from '@/inventory/expiry';
@@ -57,6 +59,25 @@ function parseAmount(text: string): number {
   return Number(text.replace(',', '.'));
 }
 
+type ProductLookup =
+  | { kind: 'loading' }
+  | { kind: 'found'; product: Product }
+  | { kind: 'failed'; message: string };
+
+function lookupFailedMessage(error: unknown): string {
+  if (error instanceof ApiError && error.status === 404) {
+    return "We don't know this product yet. Type its name.";
+  }
+  if (error instanceof ApiError && error.status === 503) {
+    return 'The product database is busy. Type the name, or try again in a minute.';
+  }
+  return "Couldn't look up the product. Type its name instead.";
+}
+
+function productLabel(product: Product): string {
+  return [product.name, product.brand, product.quantity_text].filter(Boolean).join(' · ');
+}
+
 function foodLabel(food: FoodSuggestion): string {
   return food.subtitle ? `${food.name} · ${food.subtitle}` : food.name;
 }
@@ -66,12 +87,13 @@ function formatDate(date: Date): string {
 }
 
 // Modal form for typing an item in. The server fills in the category, and estimates the
-// expiry date from FoodKeeper when none is given. With an `id` param it edits that item.
+// expiry date from FoodKeeper when none is given. With an `id` param it edits that item;
+// with a `barcode` param (from the scan screen) it looks up the product and fills in the name.
 export default function AddItemScreen() {
   const styles = useStyles();
   const { colors, mode } = useTheme();
   const insets = useSafeAreaInsets();
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { id, barcode } = useLocalSearchParams<{ id?: string; barcode?: string }>();
   const editing = Boolean(id);
   const [original, setOriginal] = useState<Item | null>(null); // the item as loaded
 
@@ -87,6 +109,8 @@ export default function AddItemScreen() {
   const [showIosPicker, setShowIosPicker] = useState(false);
   const [usingSome, setUsingSome] = useState(false); // the "Used some" amount box is open
   const [used, setUsed] = useState('');
+  // Starts as 'loading' rather than being set in the effect, so there's no extra render.
+  const [lookup, setLookup] = useState<ProductLookup | null>(barcode ? { kind: 'loading' } : null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -121,6 +145,26 @@ export default function AddItemScreen() {
       active = false;
     };
   }, [id]);
+
+  // From a scan: look up the product and use its name, unless the user already typed one.
+  useEffect(() => {
+    if (!barcode) return;
+    let active = true;
+    getProduct(barcode)
+      .then((product) => {
+        if (!active) return;
+        setLookup({ kind: 'found', product });
+        if (product.name) setName((typed) => typed || (product.name ?? ''));
+      })
+      .catch((e: unknown) => {
+        if (!active) return;
+        if (!(e instanceof ApiError && e.status === 404)) console.warn('Product lookup failed:', e);
+        setLookup({ kind: 'failed', message: lookupFailedMessage(e) });
+      });
+    return () => {
+      active = false;
+    };
+  }, [barcode]);
 
   const changeName = (text: string) => {
     setName(text);
@@ -163,6 +207,9 @@ export default function AddItemScreen() {
         ...(unit.trim() && { unit: unit.trim() }),
         ...(expiry && { expires_on: toIsoDate(expiry) }),
         ...(picked && { foodkeeper_id: picked.id }),
+        // Sent even when the lookup failed: the server then knows the code, and the
+        // product (already cached by the lookup) is never fetched twice.
+        ...(barcode && { barcode }),
       });
       // My Food reloads when it regains focus, so the new item shows up there.
       router.back();
@@ -276,6 +323,19 @@ export default function AddItemScreen() {
       keyboardShouldPersistTaps="handled"
     >
       {header}
+
+      {lookup?.kind === 'loading' && <Text style={styles.hint}>Looking up product…</Text>}
+      {lookup?.kind === 'found' && (
+        <View style={styles.matched}>
+          <Icon name="barcode" size={18} color={colors.accent} />
+          <Text style={styles.matchedText} numberOfLines={2}>
+            Scanned: {productLabel(lookup.product) || barcode}
+          </Text>
+        </View>
+      )}
+      {lookup?.kind === 'failed' && (
+        <Text style={[styles.hint, styles.caution]}>{lookup.message}</Text>
+      )}
 
       <Text style={styles.label}>Name</Text>
       <TextInput

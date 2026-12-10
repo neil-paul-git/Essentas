@@ -10,7 +10,7 @@ import { makeStyles, useTheme } from '@/theme/ThemeProvider';
 const options: { icon: IconName; label: string; hint: string; href?: Href }[] = [
   { icon: 'edit', label: 'Add by name', hint: 'Type a food and how much you have', href: '/add-item' },
   { icon: 'receipt', label: 'Receipt scan', hint: 'Add everything from a shopping receipt' },
-  { icon: 'barcode', label: 'Barcode scan', hint: 'Scan a product barcode' },
+  { icon: 'barcode', label: 'Barcode scan', hint: 'Scan a product barcode', href: '/scan' },
 ];
 
 type Props = { visible: boolean; onClose: () => void };

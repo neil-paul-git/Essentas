@@ -163,6 +163,7 @@ export type ItemCreate = {
   unit?: string;
   expires_on?: string; // "YYYY-MM-DD"
   foodkeeper_id?: number; // a FoodSuggestion id: the estimate then uses exactly that food
+  barcode?: string; // links the product; the server uses it for the category and estimate
 };
 
 // Goes up after every add, edit or delete, so screens can tell their data may be out of
@@ -212,6 +213,24 @@ export function updateItem(id: string, changes: ItemUpdate): Promise<Item> {
 
 export function deleteItem(id: string): Promise<void> {
   return changesInventory(apiDelete(`/items/${encodeURIComponent(id)}`));
+}
+
+// Mirrors ProductRead in backend/app/schemas/product.py.
+export type Product = {
+  barcode: string;
+  name: string | null;
+  brand: string | null;
+  quantity_text: string | null; // as printed on the pack, e.g. "400 g"
+  categories: string[];
+  image_url: string | null;
+  source: string;
+  fetched_at: string;
+};
+
+// Served from our products table when cached, otherwise from Open Food Facts. 404 means
+// no one knows the product; 503 means Open Food Facts is busy or down.
+export function getProduct(barcode: string): Promise<Product> {
+  return apiGet<Product>(`/products/${encodeURIComponent(barcode)}`);
 }
 
 // Mirrors FoodKeeperFood in backend/app/schemas/spoilage.py. Several foods share a name

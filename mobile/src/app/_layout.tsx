@@ -49,6 +49,7 @@ function RootStack() {
         <Stack.Protected guard={signedIn} redirectTo="/">
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="add-item" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="scan" options={{ presentation: 'fullScreenModal' }} />
         </Stack.Protected>
       </Stack>
     </>
