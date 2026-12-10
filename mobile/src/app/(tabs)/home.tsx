@@ -1,35 +1,62 @@
-import { Link } from 'expo-router';
-import { Pressable, Text, View } from 'react-native';
+import { Link, router } from 'expo-router';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 
+import { listItems } from '@/api/client';
 import { FoodRow } from '@/components/FoodRow';
 import { Icon } from '@/components/Icon';
 import { Screen, SectionTitle } from '@/components/Screen';
-import { dummyItems, dummyRecipes } from '@/data/dummy';
-import { expiryStatus } from '@/inventory/expiry';
+import { dummyRecipes } from '@/data/dummy';
+import { expiryStatus, localToday, toIsoDate } from '@/inventory/expiry';
+import { useItems } from '@/inventory/useItems';
 import { makeStyles, useTheme } from '@/theme/ThemeProvider';
 
-// Overview: a few counts, the items to use first, and one recipe idea. Content is TBD.
+// Items that expire by tomorrow, expired ones included: exactly the items labelled "Use
+// it soon" or "Expired". The date is the phone's local tomorrow (the server's "today" is
+// UTC), worked out on every load so a screen left open past midnight stays right.
+function fetchUseSoon() {
+  const tomorrow = localToday();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  return listItems({ expiresBy: toIsoDate(tomorrow) });
+}
+
+// Overview: counts, the items to use first, and one recipe idea (still dummy data).
 export default function HomeScreen() {
   const styles = useStyles();
   const { colors } = useTheme();
+  const { state, retry } = useItems(fetchUseSoon);
 
-  const expired = dummyItems.filter((i) => expiryStatus(i) === 'expired').length;
-  const soon = dummyItems.filter((i) => expiryStatus(i) === 'soon').length;
-  // Placeholder until task 4 loads GET /items?expires_by=...
-  const useFirst = dummyItems.filter((i) => expiryStatus(i) !== 'fine');
+  const items = state.kind === 'loaded' ? state.items : [];
+  const expired = items.filter((i) => expiryStatus(i) === 'expired').length;
+  const soon = items.length - expired;
   const idea = dummyRecipes[0];
 
   return (
     <Screen title="Home" subtitle="Here's what's in your kitchen today.">
+      {/* An "Other items" tile (everything else) waits for a backend count endpoint. */}
       <View style={styles.stats}>
-        <Stat value={dummyItems.length} label="Items" color={colors.text} />
         <Stat value={soon} label="Use soon" color={colors.caution} />
         <Stat value={expired} label="Expired" color={colors.danger} />
       </View>
 
       <SectionTitle>Use it soon</SectionTitle>
-      {useFirst.map((item) => (
-        <FoodRow key={item.id} item={item} />
+      {state.kind === 'loading' && <ActivityIndicator color={colors.accent} />}
+      {state.kind === 'error' && (
+        <View style={styles.status}>
+          <Text style={styles.message}>{state.message}</Text>
+          <Pressable onPress={retry} accessibilityRole="button" hitSlop={8}>
+            <Text style={styles.seeAllText}>Retry</Text>
+          </Pressable>
+        </View>
+      )}
+      {state.kind === 'loaded' && items.length === 0 && (
+        <Text style={styles.message}>Nothing needs using soon.</Text>
+      )}
+      {items.map((item) => (
+        <FoodRow
+          key={item.id}
+          item={item}
+          onPress={() => router.push({ pathname: '/add-item', params: { id: item.id } })}
+        />
       ))}
       <Link href="/food" asChild>
         <Pressable style={styles.seeAll}>
@@ -74,6 +101,8 @@ const useStyles = makeStyles((t) => ({
   },
   statValue: { fontSize: 26, fontWeight: '700' },
   statLabel: { color: t.colors.textMuted, fontSize: 13 },
+  status: { alignItems: 'center', gap: t.spacing.sm },
+  message: { color: t.colors.textMuted, fontSize: 15, textAlign: 'center' },
   seeAll: { alignSelf: 'flex-start', paddingVertical: t.spacing.xs },
   seeAllText: { color: t.colors.accent, fontSize: 15, fontWeight: '600' },
   card: {

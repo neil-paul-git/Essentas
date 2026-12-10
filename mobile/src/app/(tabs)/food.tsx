@@ -1,55 +1,22 @@
-import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { router } from 'expo-router';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 
-import { ApiError, listItems, type Item } from '@/api/client';
+import { listItems } from '@/api/client';
 import { FoodRow } from '@/components/FoodRow';
 import { Icon } from '@/components/Icon';
 import { Screen } from '@/components/Screen';
+import { useItems } from '@/inventory/useItems';
 import { makeStyles, useTheme } from '@/theme/ThemeProvider';
 
-type LoadState =
-  | { kind: 'loading' }
-  | { kind: 'error'; message: string }
-  | { kind: 'loaded'; items: Item[] };
-
-function errorMessage(error: unknown): string {
-  if (error instanceof ApiError && error.status === 401) {
-    return 'Your session has expired. Sign out and sign in again.';
-  }
-  return "Couldn't load your food. Check your connection and try again.";
-}
+// Defined outside the component so useItems gets the same function on every render.
+const fetchAllItems = () => listItems();
 
 // Inventory list, soonest expiry first. The search bar is a placeholder for
 // search/filter/sort (GET /items?q=&sort=&location=), see docs/frontend-notes.md.
 export default function FoodScreen() {
   const styles = useStyles();
   const { colors } = useTheme();
-  const [state, setState] = useState<LoadState>({ kind: 'loading' });
-
-  // Starts a request and returns a cleanup that makes it ignore a late response, so an
-  // old request can't overwrite newer data after the user leaves the tab.
-  const load = useCallback(() => {
-    let active = true;
-    listItems()
-      .then((items) => active && setState({ kind: 'loaded', items }))
-      .catch((error: unknown) => {
-        console.warn('Loading items failed:', error);
-        if (active) setState({ kind: 'error', message: errorMessage(error) });
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  // Reload every time the tab comes into focus, so items added elsewhere show up. The
-  // current list stays on screen while it refreshes; only the first load shows a spinner.
-  useFocusEffect(load);
-
-  const retry = () => {
-    setState({ kind: 'loading' });
-    load();
-  };
+  const { state, retry } = useItems(fetchAllItems);
 
   const items = state.kind === 'loaded' ? state.items : [];
   const subtitle =

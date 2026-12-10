@@ -146,9 +146,12 @@ export type Item = {
   product: { name: string | null; brand: string | null; image_url: string | null } | null;
 };
 
-// Soonest expiry first; items with no expiry date come last.
-export function listItems(): Promise<Item[]> {
-  return apiGet<Item[]>('/items?sort=expiring');
+// Soonest expiry first; items with no expiry date come last. expiresBy ("YYYY-MM-DD")
+// keeps only items expiring on or before that date, expired ones included.
+export function listItems(options: { expiresBy?: string } = {}): Promise<Item[]> {
+  const params = new URLSearchParams({ sort: 'expiring' });
+  if (options.expiresBy) params.set('expires_by', options.expiresBy);
+  return apiGet<Item[]>(`/items?${params}`);
 }
 
 // Mirrors ItemCreate in backend/app/schemas/item.py. Leave out expires_on to have the
