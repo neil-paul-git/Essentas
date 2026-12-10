@@ -46,12 +46,12 @@ should never push anyone to eat food that has gone off.
 
 ## Using up food
 
-Planned; not built yet. Inventory has to go down as well as up.
+Inventory has to go down as well as up.
 
-**Manual (build with "edit and delete an item", frontend task 3).** From an item:
-"Used some" (lower the quantity), "Used it all" and "Threw it away" (remove it).
-Uses the existing `PATCH /items/{id}` (quantity) and `DELETE /items/{id}`; a quantity
-that reaches 0 removes the item. No backend change needed for this part.
+**Manual (built, on the edit form at `/add-item?id=`).** "Used some" subtracts an
+amount from the quantity (`PATCH /items/{id}`, saved together with any other edits on
+the form); "Used it all", "Threw it away" and "Delete" remove the item
+(`DELETE /items/{id}`), as does using the whole quantity. No backend change needed.
 
 **From a recipe (build right after LLM recipe suggestions, MVP item 6).** A "Cooked this"
 button with a servings picker works out how much of each inventory item the recipe used
@@ -66,6 +66,19 @@ which the user can edit before applying. Never subtract silently.
 
 **Later idea (post-MVP, needs a schema change):** record *why* food left the inventory
 (eaten vs. thrown away) as events, to show "food saved vs. wasted" stats.
+
+## Storage place warnings (planned)
+
+Moving Milk to the pantry keeps a date the user set, with no warning. Plan:
+1. Backend: add `locations` (where FoodKeeper gives a storage time) to `GET /foods`
+   results, and a `food` summary (`id, name, subtitle, locations`) to `ItemRead`
+   (also gives the edit form's "Matched" chip its subtitle).
+2. Mobile: warn (don't block) when the chosen place isn't one of the food's
+   `locations`, on the form and in My Food. Word it "usually kept in the fridge": 296 of
+   648 foods have fridge but no pantry data, and some (butter) are often kept out.
+3. Bug: re-matching a name-matched item after a move prefers foods with a storage time
+   in the new place, so "Milk" in the pantry becomes canned evaporated milk (12 months);
+   29 foods do this. Fix by remembering the matched food (schema change: new column).
 
 ## Adding items (far future)
 

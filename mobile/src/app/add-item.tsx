@@ -52,6 +52,11 @@ function loadErrorMessage(error: unknown): string {
   return requestErrorMessage(error, 'load this item');
 }
 
+// Accept "1,5" too: many keyboards outside the US type a decimal comma.
+function parseAmount(text: string): number {
+  return Number(text.replace(',', '.'));
+}
+
 function foodLabel(food: FoodSuggestion): string {
   return food.subtitle ? `${food.name} · ${food.subtitle}` : food.name;
 }
@@ -80,6 +85,8 @@ export default function AddItemScreen() {
   const [unit, setUnit] = useState('');
   const [expiry, setExpiry] = useState<Date | null>(null); // null = let the server estimate
   const [showIosPicker, setShowIosPicker] = useState(false);
+  const [usingSome, setUsingSome] = useState(false); // the "Used some" amount box is open
+  const [used, setUsed] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -125,9 +132,9 @@ export default function AddItemScreen() {
     setPicked(food);
   };
 
-  const handleSave = async () => {
-    // Accept "1,5" too: many keyboards outside the US type a decimal comma.
-    const amount = Number(quantity.replace(',', '.'));
+  // newQuantity is set by "Used some"; any other edits on the form are saved with it.
+  const handleSave = async (newQuantity?: number) => {
+    const amount = newQuantity ?? parseAmount(quantity);
     if (!name.trim()) return setError('Enter a name.');
     if (!Number.isFinite(amount) || amount <= 0 || amount > MAX_QUANTITY) {
       return setError('Enter a quantity above 0.');
@@ -180,13 +187,31 @@ export default function AddItemScreen() {
     }
   };
 
-  const confirmDelete = () => {
+  // "Used it all", "Threw it away" and "Delete" all remove the item for now. Recording
+  // which one happened (for waste stats) needs a schema change; see docs/frontend-notes.md.
+  const confirmRemove = (action: string) => {
     if (!original) return;
-    Alert.alert(`Delete ${original.name}?`, 'It will be removed from your kitchen.', [
+    Alert.alert(`Remove ${original.name}?`, 'It will be removed from your kitchen.', [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: handleDelete },
+      { text: action, style: 'destructive', onPress: handleDelete },
     ]);
   };
+
+  // Subtracts from the quantity on the form; using all of it (or more) removes the item.
+  const handleUseSome = () => {
+    const amount = parseAmount(used);
+    if (!Number.isFinite(amount) || amount <= 0) return setError('Enter how much you used.');
+    // Rounded so 0.3 - 0.1 doesn't leave 0.19999999999999998 behind.
+    const left = Math.round((parseAmount(quantity) - amount) * 100) / 100;
+    if (left <= 0) return handleDelete();
+    void handleSave(left);
+  };
+
+  const removalActions = [
+    { label: 'Used some', onPress: () => setUsingSome((open) => !open), on: usingSome },
+    { label: 'Used it all', onPress: () => confirmRemove('Used it all'), on: false },
+    { label: 'Threw it away', onPress: () => confirmRemove('Threw it away'), on: false },
+  ];
 
   const onPickDate = (event: DateTimePickerEvent, date?: Date) => {
     if (event.type === 'set' && date) setExpiry(date);
@@ -392,7 +417,9 @@ export default function AddItemScreen() {
       )}
 
       <Pressable
-        onPress={handleSave}
+        // Not onPress={handleSave}: onPress passes the press event as the first argument,
+        // which handleSave would take for a new quantity.
+        onPress={() => handleSave()}
         disabled={saving}
         style={({ pressed }) => [styles.button, (pressed || saving) && styles.pressed]}
         accessibilityRole="button"
@@ -401,8 +428,51 @@ export default function AddItemScreen() {
       </Pressable>
 
       {editing && (
+        <>
+          <Text style={styles.label}>Used or thrown away?</Text>
+          <View style={styles.segments}>
+            {removalActions.map((action) => (
+              <Pressable
+                key={action.label}
+                onPress={action.onPress}
+                disabled={saving}
+                style={[styles.segment, action.on && styles.segmentOn]}
+                accessibilityRole="button"
+              >
+                <Text style={[styles.actionText, action.on && styles.segmentTextOn]}>
+                  {action.label}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+          {usingSome && (
+            <View style={styles.row}>
+              <TextInput
+                style={[styles.input, styles.grow]}
+                keyboardType="decimal-pad"
+                placeholder={unit.trim() ? `Amount used (${unit.trim()})` : 'Amount used'}
+                placeholderTextColor={colors.textFaint}
+                value={used}
+                onChangeText={setUsed}
+                editable={!saving}
+                autoFocus
+              />
+              <Pressable
+                onPress={handleUseSome}
+                disabled={saving}
+                accessibilityRole="button"
+                hitSlop={8}
+              >
+                <Text style={styles.cancel}>Subtract</Text>
+              </Pressable>
+            </View>
+          )}
+        </>
+      )}
+
+      {editing && (
         <Pressable
-          onPress={confirmDelete}
+          onPress={() => confirmRemove('Delete')}
           disabled={saving}
           style={({ pressed }) => [styles.deleteButton, (pressed || saving) && styles.pressed]}
           accessibilityRole="button"
@@ -452,6 +522,8 @@ const useStyles = makeStyles((t) => ({
   row: { flexDirection: 'row', alignItems: 'center', gap: t.spacing.md },
   rowField: { flex: 1, gap: t.spacing.sm },
   dateField: { flex: 1 },
+  grow: { flex: 1 },
+  actionText: { color: t.colors.text, fontSize: 14, fontWeight: '600' },
   dateText: { color: t.colors.text, fontSize: 16 },
   datePlaceholder: { color: t.colors.textFaint, fontSize: 16 },
   hint: { color: t.colors.textFaint, fontSize: 13 },
