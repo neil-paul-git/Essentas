@@ -114,6 +114,9 @@ I'm new to Claude Code and want **small, reviewable steps**.
 - [x] Expo app skeleton (SDK 58, Expo Router, health check against the API)
 - [x] Static screens + navigation: dummy login, tab bar (Home, My Food, +, Recipes, Settings), add sheet; theme tokens in `mobile/src/theme/`
 - [x] Expo auth (Supabase sign-in/sign-up, token sent to the API, Settings shows `GET /me`); forgot-password screen built but blocked until custom SMTP (needs a domain) lets the Reset Password template send `{{ .Token }}`
+- [x] My Food loads real items (`GET /items`); expiry label rules in `mobile/src/inventory/expiry.ts`
+- [x] Add by name: form at `/add-item`, optional expiry date picker, FoodKeeper suggestions (`GET /foods`) that send `foodkeeper_id` (items remember the picked food; renaming clears it)
+- [x] Edit and delete items (tap a row in My Food → `/add-item?id=`), plus "Used some" / "Used it all" / "Threw it away"
 - [ ] Recipe suggestions (LLM)
 - [ ] "Cooked this": subtract a recipe's ingredients for x servings (see "Using up food" in docs/frontend-notes.md)
 - [ ] Photo recognition (LLM vision)
