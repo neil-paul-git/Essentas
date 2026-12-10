@@ -5,10 +5,10 @@ import { listItems } from '@/api/client';
 import { FoodRow } from '@/components/FoodRow';
 import { Icon } from '@/components/Icon';
 import { Screen } from '@/components/Screen';
-import { useItems } from '@/inventory/useItems';
+import { useFocusLoad } from '@/lib/useFocusLoad';
 import { makeStyles, useTheme } from '@/theme/ThemeProvider';
 
-// Defined outside the component so useItems gets the same function on every render.
+// Defined outside the component so useFocusLoad gets the same function on every render.
 const fetchAllItems = () => listItems();
 
 // Inventory list, soonest expiry first. The search bar is a placeholder for
@@ -16,9 +16,9 @@ const fetchAllItems = () => listItems();
 export default function FoodScreen() {
   const styles = useStyles();
   const { colors } = useTheme();
-  const { state, retry } = useItems(fetchAllItems);
+  const { state, retry } = useFocusLoad(fetchAllItems);
 
-  const items = state.kind === 'loaded' ? state.items : [];
+  const items = state.kind === 'loaded' ? state.data : [];
   const subtitle =
     state.kind !== 'loaded'
       ? 'Your kitchen'

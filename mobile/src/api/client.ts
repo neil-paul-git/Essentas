@@ -169,6 +169,11 @@ export function createItem(data: ItemCreate): Promise<Item> {
   return apiPost<Item>('/items', data);
 }
 
+// Mirrors ItemCount in backend/app/schemas/item.py.
+export async function countItems(): Promise<number> {
+  return (await apiGet<{ total: number }>('/items/count')).total;
+}
+
 export function getItem(id: string): Promise<Item> {
   return apiGet<Item>(`/items/${encodeURIComponent(id)}`);
 }

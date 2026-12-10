@@ -1,13 +1,13 @@
 import { Link, router } from 'expo-router';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 
-import { listItems } from '@/api/client';
+import { countItems, listItems } from '@/api/client';
 import { FoodRow } from '@/components/FoodRow';
 import { Icon } from '@/components/Icon';
 import { Screen, SectionTitle } from '@/components/Screen';
 import { dummyRecipes } from '@/data/dummy';
 import { expiryStatus, localToday, toIsoDate } from '@/inventory/expiry';
-import { useItems } from '@/inventory/useItems';
+import { useFocusLoad } from '@/lib/useFocusLoad';
 import { makeStyles, useTheme } from '@/theme/ThemeProvider';
 
 // Items that expire by tomorrow, expired ones included: exactly the items labelled "Use
@@ -19,21 +19,32 @@ function fetchUseSoon() {
   return listItems({ expiresBy: toIsoDate(tomorrow) });
 }
 
+// A separate load from the list, so the two requests run in parallel and a failed count
+// only blanks its tile. The database counts the rows; nothing is downloaded.
+const fetchTotal = () => countItems();
+
 // Overview: counts, the items to use first, and one recipe idea (still dummy data).
 export default function HomeScreen() {
   const styles = useStyles();
   const { colors } = useTheme();
-  const { state, retry } = useItems(fetchUseSoon);
+  const { state, retry } = useFocusLoad(fetchUseSoon);
+  const { state: totalState } = useFocusLoad(fetchTotal);
 
-  const items = state.kind === 'loaded' ? state.items : [];
+  const items = state.kind === 'loaded' ? state.data : [];
   const expired = items.filter((i) => expiryStatus(i) === 'expired').length;
   const soon = items.length - expired;
+  // Everything not in the list. Two requests can briefly disagree (an add in between),
+  // hence the floor at 0.
+  const other =
+    state.kind === 'loaded' && totalState.kind === 'loaded'
+      ? Math.max(0, totalState.data - items.length)
+      : '–';
   const idea = dummyRecipes[0];
 
   return (
     <Screen title="Home" subtitle="Here's what's in your kitchen today.">
-      {/* An "Other items" tile (everything else) waits for a backend count endpoint. */}
       <View style={styles.stats}>
+        <Stat value={other} label="Other Items" color={colors.text} />
         <Stat value={soon} label="Use soon" color={colors.caution} />
         <Stat value={expired} label="Expired" color={colors.danger} />
       </View>
@@ -78,7 +89,7 @@ export default function HomeScreen() {
   );
 }
 
-function Stat({ value, label, color }: { value: number; label: string; color: string }) {
+function Stat({ value, label, color }: { value: number | string; label: string; color: string }) {
   const styles = useStyles();
   return (
     <View style={styles.stat}>
