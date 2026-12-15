@@ -76,6 +76,24 @@ def test_blank_and_missing_fields_become_none() -> None:
     assert result == ProductData(barcode=BARCODE)
 
 
+@pytest.mark.parametrize(
+    ("product", "expected"),
+    [
+        ({"product_name": "Nutella", "product_name_en": "Nutella EN"}, "Nutella"),
+        ({"product_name": " ", "product_name_en": "Hazelnut spread"}, "Hazelnut spread"),
+        ({"generic_name": "Pâte à tartiner", "generic_name_en": "Spread"}, "Pâte à tartiner"),
+        ({"generic_name_en": "Spread"}, "Spread"),
+    ],
+)
+def test_name_falls_back_to_other_name_fields(product, expected) -> None:
+    body = {"status": 1, "product": product}
+
+    result = _provider(lambda r: httpx.Response(200, json=body)).lookup(BARCODE)
+
+    assert result is not None
+    assert result.name == expected
+
+
 def test_malformed_tag_fields_become_empty_lists() -> None:
     body = {"status": 1, "product": {"allergens_tags": "en:milk", "labels_tags": None}}
 

@@ -12,7 +12,8 @@ logger = logging.getLogger(__name__)
 
 # Ask only for what we store: smaller, faster responses.
 _FIELDS = (
-    "code,product_name,brands,quantity,categories_tags,image_front_small_url,"
+    "code,product_name,product_name_en,generic_name,generic_name_en,brands,quantity,"
+    "categories_tags,image_front_small_url,"
     "allergens_tags,traces_tags,ingredients_analysis_tags,labels_tags"
 )
 # OFF's published limit for product reads is 15/min per IP.
@@ -70,6 +71,15 @@ def _text(value: Any) -> str | None:
     return None
 
 
+def _name(product: dict[str, Any]) -> str | None:
+    """product_name is in the product's main language and is often empty when the English
+    name or only a generic name ("Hazelnut spread") was filled in, so fall back to those."""
+    for field in ("product_name", "product_name_en", "generic_name", "generic_name_en"):
+        if name := _text(product.get(field)):
+            return name
+    return None
+
+
 def _tags(value: Any) -> list[str]:
     """A *_tags field: should be a list of strings, but anything else becomes []."""
     return [t for t in value if isinstance(t, str)] if isinstance(value, list) else []
@@ -79,7 +89,7 @@ def _to_product_data(barcode: str, product: dict[str, Any]) -> ProductData:
     brands = _text(product.get("brands"))
     return ProductData(
         barcode=barcode,
-        name=_text(product.get("product_name")),
+        name=_name(product),
         # "Ferrero, Nutella" -> "Ferrero"
         brand=_text(brands.split(",")[0]) if brands else None,
         quantity_text=_text(product.get("quantity")),
