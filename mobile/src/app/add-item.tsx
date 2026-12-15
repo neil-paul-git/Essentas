@@ -345,7 +345,9 @@ export default function AddItemScreen() {
         value={name}
         onChangeText={changeName}
         editable={!saving}
-        autoFocus={!editing}
+        // Not after a scan: the name is about to be filled in from the product, so the
+        // keyboard would only pop up and get in the way.
+        autoFocus={!editing && !barcode}
         maxLength={200}
       />
       {picked ? (

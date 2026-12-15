@@ -6,7 +6,17 @@ import {
 } from 'expo-camera';
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  Keyboard,
+  KeyboardAvoidingView,
+  Linking,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { makeStyles, useTheme } from '@/theme/ThemeProvider';
@@ -14,12 +24,35 @@ import { makeStyles, useTheme } from '@/theme/ThemeProvider';
 // Product barcodes only, so a QR code or a shipping label doesn't trigger a lookup.
 const BARCODE_TYPES: BarcodeType[] = ['ean13', 'ean8', 'upc_a', 'upc_e'];
 
+// UPC-E is UPC-A with zeros squeezed out, used on small US packs. Open Food Facts files
+// products under the full code, so expand it: "01234565" -> "012345000065". The last
+// of the six middle digits says where the zeros went.
+function expandUpcE(code: string): string {
+  const [system, d1, d2, d3, d4, d5, d6, check] = code;
+  const middle =
+    d6 <= '2'
+      ? `${d1}${d2}${d6}0000${d3}${d4}${d5}`
+      : d6 === '3'
+        ? `${d1}${d2}${d3}00000${d4}${d5}`
+        : d6 === '4'
+          ? `${d1}${d2}${d3}${d4}00000${d5}`
+          : `${d1}${d2}${d3}${d4}${d5}0000${d6}`;
+  return `${system}${middle}${check}`;
+}
+
+// iOS names types like "org.gs1.UPC-E", Android like "upc_e".
+function isUpcE(type: string): boolean {
+  return type.toLowerCase().replace(/[^a-z0-9]/g, '').endsWith('upce');
+}
+
 // Digits only, 8-14 long (the backend's BARCODE_PATTERN), or null. iPhones report a
 // 12-digit UPC-A as a 13-digit EAN-13 with a leading 0; Android doesn't. Adding the 0
-// everywhere means one product is cached under one code, not two.
-function normalizeBarcode(text: string): string | null {
-  const digits = text.trim();
+// everywhere means one product is cached under one code, not two. A typed 8-digit code
+// is kept as it is: it could be an EAN-8, which looks the same as a UPC-E.
+function normalizeBarcode(text: string, type = ''): string | null {
+  let digits = text.trim();
   if (!/^\d{8,14}$/.test(digits)) return null;
+  if (digits.length === 8 && /^[01]/.test(digits) && isUpcE(type)) digits = expandUpcE(digits);
   return digits.length === 12 ? `0${digits}` : digits;
 }
 
@@ -37,12 +70,15 @@ export default function ScanScreen() {
   const [typed, setTyped] = useState('');
   const [error, setError] = useState<string | null>(null);
 
-  // replace, not push: Back from the form shouldn't reopen the camera.
-  const openForm = (barcode: string) =>
+  // replace, not push: Back from the form shouldn't reopen the camera. The keyboard is
+  // closed first, so it doesn't drop and pop up again as the form opens.
+  const openForm = (barcode: string) => {
+    Keyboard.dismiss();
     router.replace({ pathname: '/add-item', params: { barcode } });
+  };
 
-  const onScanned = ({ data }: BarcodeScanningResult) => {
-    const barcode = normalizeBarcode(data);
+  const onScanned = ({ data, type }: BarcodeScanningResult) => {
+    const barcode = normalizeBarcode(data, type);
     if (scanned.current || !barcode) return;
     scanned.current = true;
     openForm(barcode);
@@ -65,8 +101,10 @@ export default function ScanScreen() {
         />
       )}
 
-      <View
+      {/* Keeps the typed-barcode box above the keyboard (same setup as the sign-in screen). */}
+      <KeyboardAvoidingView
         style={[styles.overlay, { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }]}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <Pressable
           onPress={() => router.back()}
@@ -128,7 +166,7 @@ export default function ScanScreen() {
             {error}
           </Text>
         )}
-      </View>
+      </KeyboardAvoidingView>
     </View>
   );
 }
