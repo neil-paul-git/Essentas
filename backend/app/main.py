@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
@@ -24,7 +26,22 @@ async def _unavailable_handler(request: Request, exc: Exception) -> JSONResponse
     )
 
 
+def _configure_logging() -> None:
+    """Send our own INFO logs to stderr, which Cloud Run collects.
+
+    Uvicorn only sets up its own loggers. Without this, `app.*` loggers fall back to
+    Python's default of WARNING and up, so every logger.info call was silently dropped.
+    """
+    app_logger = logging.getLogger("app")
+    app_logger.setLevel(logging.INFO)
+    if not app_logger.handlers:  # create_app can run more than once (tests)
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(levelname)s %(name)s: %(message)s"))
+        app_logger.addHandler(handler)
+
+
 def create_app() -> FastAPI:
+    _configure_logging()
     settings = get_settings()
     app = FastAPI(title=settings.app_name, version=settings.app_version)
     app.include_router(api_router, prefix="/api/v1")

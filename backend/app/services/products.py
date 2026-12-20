@@ -73,6 +73,9 @@ def _is_fresh(product: Product, now: datetime) -> bool:
 
 def _found_or_raise(product: Product) -> Product:
     if not product.found:
+        # One line per scan that misses, fresh or cached, so we can count how often
+        # Open Food Facts lets users down (and decide whether a fallback is worth it).
+        logger.info("Product not found: barcode=%s source=%s", product.barcode, product.source)
         raise NotFoundError("Product")
     return product
 

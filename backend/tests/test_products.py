@@ -1,5 +1,6 @@
 """GET /products/{barcode}: caching behaviour, using the fake provider from conftest."""
 
+import logging
 from datetime import timedelta
 
 import pytest
@@ -64,6 +65,18 @@ def test_unknown_barcode_is_404_and_miss_is_cached(client, auth_headers, food_pr
     assert first.status_code == second.status_code == 404
     assert first.json() == {"detail": "Product not found"}
     assert food_provider.calls == [BARCODE]
+
+
+def test_every_miss_is_logged_even_when_cached(client, auth_headers, food_provider, caplog) -> None:
+    headers = auth_headers()
+
+    with caplog.at_level(logging.INFO, logger="app.services.products"):
+        client.get(f"/api/v1/products/{BARCODE}", headers=headers)
+        client.get(f"/api/v1/products/{BARCODE}", headers=headers)
+
+    misses = [r for r in caplog.records if r.getMessage().startswith("Product not found")]
+    assert len(misses) == 2
+    assert f"barcode={BARCODE}" in misses[0].getMessage()
 
 
 def test_stale_cache_entry_is_refetched(client, auth_headers, food_provider, session) -> None:
