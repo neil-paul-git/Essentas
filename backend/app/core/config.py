@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import field_validator
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -30,6 +30,12 @@ class Settings(BaseSettings):
     off_base_url: str = "https://world.openfoodfacts.org"
     off_contact: str = "https://github.com/neil-paul-git/Essentas"
     off_timeout_seconds: float = 5.0
+
+    # LLM (recipe suggestions, later photo recognition). Leave the key unset locally to
+    # use an `ant auth login` profile instead. SecretStr keeps it out of reprs and logs.
+    anthropic_api_key: SecretStr | None = None
+    llm_model: str = "claude-haiku-5-5"
+    llm_timeout_seconds: float = 30.0
 
     @field_validator("database_url")
     @classmethod

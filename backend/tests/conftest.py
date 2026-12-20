@@ -10,6 +10,8 @@ os.environ["DATABASE_URL"] = "sqlite://"
 os.environ["SUPABASE_URL"] = "https://test-project.supabase.co"
 # ".invalid" never resolves, so a provider accidentally left un-mocked fails fast.
 os.environ["OFF_BASE_URL"] = "https://off.invalid"
+# Same safety net for the Anthropic SDK: tests must never make a real (paid) LLM call.
+os.environ["ANTHROPIC_BASE_URL"] = "https://anthropic.invalid"
 
 import jwt  # noqa: E402
 import pytest  # noqa: E402
