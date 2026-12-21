@@ -10,10 +10,32 @@ export class ApiError extends Error {
   constructor(
     message: string,
     public readonly status?: number,
+    // FastAPI's "detail" when it's a plain string, e.g. a 429's "You've used today's
+    // recipe suggestions". Validation errors (a list) are left out.
+    public readonly detail?: string,
+    // From the Retry-After header (seconds), sent with 429s.
+    public readonly retryAfterSeconds?: number,
   ) {
     super(message);
     this.name = 'ApiError';
   }
+}
+
+async function errorFromResponse(response: Response, method: string, url: string) {
+  let detail: string | undefined;
+  try {
+    const body = await response.json();
+    if (typeof body?.detail === 'string') detail = body.detail;
+  } catch {
+    // Not JSON (e.g. a proxy's HTML error page): the status code is all we have.
+  }
+  const retryAfter = Number(response.headers.get('Retry-After') ?? NaN);
+  return new ApiError(
+    `${response.status} from ${method} ${url}`,
+    response.status,
+    detail,
+    Number.isFinite(retryAfter) ? retryAfter : undefined,
+  );
 }
 
 export function apiBaseUrl(): string {
@@ -37,10 +59,11 @@ async function apiRequest<T>(
   method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
   path: string,
   body?: unknown,
+  timeoutMs: number = TIMEOUT_MS,
 ): Promise<T> {
   const url = `${apiBaseUrl()}${path}`;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     const response = await fetch(url, {
@@ -53,9 +76,7 @@ async function apiRequest<T>(
       body: body !== undefined ? JSON.stringify(body) : undefined,
       signal: controller.signal,
     });
-    if (!response.ok) {
-      throw new ApiError(`${response.status} from ${method} ${url}`, response.status);
-    }
+    if (!response.ok) throw await errorFromResponse(response, method, url);
     // 204 No Content (e.g. DELETE) has an empty body, which response.json() would reject.
     if (response.status === 204) return undefined as T;
     return (await response.json()) as T;
@@ -72,8 +93,8 @@ export function apiGet<T>(path: string): Promise<T> {
   return apiRequest<T>('GET', path);
 }
 
-export function apiPost<T>(path: string, body: unknown): Promise<T> {
-  return apiRequest<T>('POST', path, body);
+export function apiPost<T>(path: string, body: unknown, timeoutMs?: number): Promise<T> {
+  return apiRequest<T>('POST', path, body, timeoutMs);
 }
 
 export function apiPatch<T>(path: string, body: unknown): Promise<T> {
@@ -246,4 +267,74 @@ export type FoodSuggestion = {
 export function searchFoods(q: string, limit: number): Promise<FoodSuggestion[]> {
   const params = new URLSearchParams({ q, limit: String(limit) });
   return apiGet<FoodSuggestion[]>(`/foods?${params}`);
+}
+
+// Mirrors Allergen in backend/app/models/dietary_profile.py.
+export type Allergen =
+  | 'gluten'
+  | 'crustaceans'
+  | 'eggs'
+  | 'fish'
+  | 'peanuts'
+  | 'soybeans'
+  | 'milk'
+  | 'nuts'
+  | 'celery'
+  | 'mustard'
+  | 'sesame_seeds'
+  | 'sulphur_dioxide_and_sulphites'
+  | 'lupin'
+  | 'molluscs';
+
+// Mirrors RecipeMode in backend/app/schemas/recipe.py.
+export type RecipeMode = 'cook_now' | 'need_some';
+
+// Mirrors RecipeRequest. today is the app's local date ("YYYY-MM-DD"), used to drop
+// expired items.
+export type RecipeRequest = {
+  mode: RecipeMode;
+  request?: string; // "What are you in the mood for?", max 120 characters
+  servings: number; // 1-8
+  today: string;
+};
+
+// Mirrors RecipeItemUse: an inventory item the recipe uses, with its expiry fields so
+// the app can show the usual chip (expiryLabel in src/inventory/expiry.ts).
+export type RecipeItemUse = {
+  item_id: string;
+  name: string;
+  amount_per_serving: number; // in the item's own unit
+  unit: string | null;
+  expires_on: string | null;
+  expires_on_latest: string | null;
+  expiry_estimated: boolean;
+  may_contain: Allergen[]; // the user's allergens this item lists as traces
+};
+
+// Mirrors RecipeSuggestion. steps are unnumbered: the app adds the numbers.
+export type RecipeSuggestion = {
+  title: string;
+  description: string;
+  minutes: number;
+  servings: number;
+  uses: RecipeItemUse[];
+  staples: string[];
+  missing: { name: string; amount: string }[]; // only in need_some mode
+  steps: string[];
+};
+
+// The backend gives the LLM 30 s and retries once, so the default 15 s would give up on
+// slow answers that would still have arrived (and still been counted against the limit).
+const RECIPE_TIMEOUT_MS = 65000;
+
+// Each call counts against a daily limit, so only call this when the user asks.
+// Errors: 429 = limit reached (detail + retryAfterSeconds), 422 = no usable food,
+// 503 = the LLM couldn't answer.
+export async function suggestRecipes(data: RecipeRequest): Promise<RecipeSuggestion[]> {
+  const response = await apiPost<{ recipes: RecipeSuggestion[] }>(
+    '/recipes/suggestions',
+    data,
+    RECIPE_TIMEOUT_MS,
+  );
+  return response.recipes;
 }
