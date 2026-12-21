@@ -6,6 +6,7 @@ import type { Allergen, RecipeItemUse } from '@/api/client';
 import { useAuth } from '@/auth/AuthProvider';
 import { Icon } from '@/components/Icon';
 import { expiryLabel, expiryStatus } from '@/inventory/expiry';
+import { formatAmount, sameUnit } from '@/recipes/format';
 import { useRecipes } from '@/recipes/store';
 import { makeStyles, useTheme } from '@/theme/ThemeProvider';
 
@@ -26,10 +27,24 @@ const allergenNames: Record<Allergen, string> = {
   molluscs: 'molluscs',
 };
 
-// "200 g", "1.5". Rounding hides float noise such as 0.30000000000000004.
-function amountText(use: RecipeItemUse, servings: number): string {
-  const amount = String(Math.round(use.amount_per_serving * servings * 100) / 100);
-  return use.unit ? `${amount} ${use.unit}` : amount;
+// The amount as the recipe writes it ("½ cup"), and under it the same amount in the
+// item's own unit when that differs: "= 2 lb" for an exact conversion, "≈ 120 g" for the
+// AI's estimate, or "all 1 lb you have" when the recipe wanted more than is on hand.
+function Amount({ use, servings }: { use: RecipeItemUse; servings: number }) {
+  const styles = useStyles();
+  const recipeText = formatAmount(use.recipe_amount * servings, use.recipe_unit);
+  const itemText = formatAmount(use.amount_per_serving * servings, use.unit);
+  let note: string | null = null;
+  if (use.capped) note = `all ${itemText} you have`;
+  else if (use.approximate) note = `≈ ${itemText}`;
+  else if (!sameUnit(use.recipe_unit, use.unit)) note = `= ${itemText}`;
+
+  return (
+    <View style={styles.amount}>
+      <Text style={styles.muted}>{recipeText}</Text>
+      {note && <Text style={[styles.note, use.capped && styles.caution]}>{note}</Text>}
+    </View>
+  );
 }
 
 // One suggested recipe, opened from a card on the Recipes tab. The recipe comes from the
@@ -85,7 +100,7 @@ export default function RecipeScreen() {
                   {use.name}
                   {status !== 'fine' && <Text style={{ color }}> ({expiryLabel(use)})</Text>}
                 </Text>
-                <Text style={styles.muted}>{amountText(use, recipe.servings)}</Text>
+                <Amount use={use} servings={recipe.servings} />
               </View>
             );
           })}
@@ -139,6 +154,8 @@ const useStyles = makeStyles((t) => ({
   body: { color: t.colors.text, fontSize: 16, lineHeight: 22 },
   muted: { color: t.colors.textMuted, fontSize: 14 },
   caution: { color: t.colors.caution, fontSize: 14 },
+  amount: { alignItems: 'flex-end' },
+  note: { color: t.colors.textFaint, fontSize: 13 },
   section: {
     color: t.colors.textMuted,
     fontSize: 13,
