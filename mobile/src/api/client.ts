@@ -289,6 +289,9 @@ export type Allergen =
 // Mirrors RecipeMode in backend/app/schemas/recipe.py.
 export type RecipeMode = 'cook_now' | 'need_some';
 
+// Mirrors UnitSystem in backend/app/services/units.py. US: cup = 236.6 ml; metric: 250 ml.
+export type UnitSystem = 'us' | 'metric';
+
 // Mirrors RecipeRequest. today is the app's local date ("YYYY-MM-DD"), used to drop
 // expired items.
 export type RecipeRequest = {
@@ -296,6 +299,7 @@ export type RecipeRequest = {
   request?: string; // "What are you in the mood for?", max 120 characters
   servings: number; // 1-8
   today: string;
+  units?: UnitSystem; // the server assumes 'us' when left out
 };
 
 // Mirrors RecipeItemUse: an inventory item the recipe uses, with its expiry fields so
@@ -305,6 +309,10 @@ export type RecipeItemUse = {
   name: string;
   amount_per_serving: number; // in the item's own unit
   unit: string | null;
+  approximate: boolean; // amount_per_serving is the AI's estimate (e.g. cups of a food kept in g)
+  capped: boolean; // the recipe wanted more than is on hand: amount_per_serving is all of it
+  recipe_amount: number; // per serving, as the recipe writes it
+  recipe_unit: string; // "" for a count
   expires_on: string | null;
   expires_on_latest: string | null;
   expiry_estimated: boolean;

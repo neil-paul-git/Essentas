@@ -24,6 +24,7 @@ const icons = {
   security: { ios: 'lock', android: 'lock' },
   preferences: { ios: 'slider.horizontal.3', android: 'tune' },
   appearance: { ios: 'paintpalette', android: 'palette' },
+  measure: { ios: 'ruler', android: 'straighten' },
   report: { ios: 'exclamationmark.bubble', android: 'bug_report' },
   about: { ios: 'info.circle', android: 'info' },
   logout: { ios: 'rectangle.portrait.and.arrow.right', android: 'logout' },

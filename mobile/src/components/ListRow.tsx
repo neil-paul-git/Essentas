@@ -7,13 +7,14 @@ import { makeStyles, useTheme } from '@/theme/ThemeProvider';
 type Props = {
   icon: IconName;
   label: string;
+  value?: string; // current setting, shown before the chevron
   onPress?: () => void;
   destructive?: boolean;
   last?: boolean; // hides the divider under the last row of a group
 };
 
 // A settings-style row: icon, label, chevron. Wrap several in <ListGroup>.
-export function ListRow({ icon, label, onPress, destructive, last }: Props) {
+export function ListRow({ icon, label, value, onPress, destructive, last }: Props) {
   const styles = useStyles();
   const { colors } = useTheme();
   const color = destructive ? colors.danger : colors.text;
@@ -27,7 +28,10 @@ export function ListRow({ icon, label, onPress, destructive, last }: Props) {
       <Icon name={icon} size={20} color={destructive ? colors.danger : colors.textMuted} />
       <View style={[styles.labelWrap, !last && styles.divider]}>
         <Text style={[styles.label, { color }]}>{label}</Text>
-        {!destructive && <Icon name="chevron" size={18} color={colors.textFaint} />}
+        <View style={styles.trailing}>
+          {value && <Text style={styles.value}>{value}</Text>}
+          {!destructive && <Icon name="chevron" size={18} color={colors.textFaint} />}
+        </View>
       </View>
     </Pressable>
   );
@@ -58,4 +62,6 @@ const useStyles = makeStyles((t) => ({
   },
   divider: { borderBottomWidth: 1, borderBottomColor: t.colors.border },
   label: { fontSize: 16 },
+  trailing: { flexDirection: 'row', alignItems: 'center', gap: t.spacing.xs },
+  value: { color: t.colors.textMuted, fontSize: 16 },
 }));

@@ -5,9 +5,10 @@ import { useSyncExternalStore } from 'react';
 
 import { ApiError, suggestRecipes, type RecipeRequest, type RecipeSuggestion } from '@/api/client';
 import { localToday, toIsoDate } from '@/inventory/expiry';
+import { getUnitSystem } from '@/settings/units';
 
-// What the user asked for; "today" is added when the request is sent.
-export type RecipeAsk = Omit<RecipeRequest, 'today'>;
+// What the user asked for; "today" and the measurement setting are added when sent.
+export type RecipeAsk = Omit<RecipeRequest, 'today' | 'units'>;
 
 export type SuggestError =
   | { kind: 'limit'; message: string } // 429: daily limit reached
@@ -57,7 +58,11 @@ export async function requestRecipes(userId: string, request: RecipeAsk) {
   const base = state.userId === userId ? state : { ...EMPTY, userId };
   setState({ ...base, lastRequest: request, loading: true, error: null });
   try {
-    const recipes = await suggestRecipes({ ...request, today: toIsoDate(localToday()) });
+    const recipes = await suggestRecipes({
+      ...request,
+      today: toIsoDate(localToday()),
+      units: getUnitSystem(),
+    });
     if (id === requestId) setState({ ...state, recipes, loading: false });
   } catch (error) {
     console.warn('Recipe suggestions failed:', error);
