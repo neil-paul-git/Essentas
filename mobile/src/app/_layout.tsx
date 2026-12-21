@@ -50,6 +50,7 @@ function RootStack() {
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="add-item" options={{ presentation: 'modal' }} />
           <Stack.Screen name="scan" options={{ presentation: 'fullScreenModal' }} />
+          <Stack.Screen name="recipe" options={{ presentation: 'modal' }} />
         </Stack.Protected>
       </Stack>
     </>

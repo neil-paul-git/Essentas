@@ -114,7 +114,13 @@ export default function RecipesScreen() {
       ) : recipes?.length === 0 ? (
         <Text style={styles.hint}>No recipes fit this time. Try again or change your request.</Text>
       ) : (
-        recipes?.map((recipe, i) => <RecipeCard key={`${i}-${recipe.title}`} recipe={recipe} />)
+        recipes?.map((recipe, i) => (
+          <RecipeCard
+            key={`${i}-${recipe.title}`}
+            recipe={recipe}
+            onPress={() => router.push({ pathname: '/recipe', params: { index: String(i) } })}
+          />
+        ))
       )}
 
       {!loading && recipes && lastRequest && (

@@ -117,7 +117,7 @@ I'm new to Claude Code and want **small, reviewable steps**.
 - [x] My Food loads real items (`GET /items`); expiry label rules in `mobile/src/inventory/expiry.ts`
 - [x] Add by name: form at `/add-item`, optional expiry date picker, FoodKeeper suggestions (`GET /foods`) that send `foodkeeper_id` (items remember the picked food; renaming clears it)
 - [x] Edit and delete items (tap a row in My Food → `/add-item?id=`), plus "Used some" / "Used it all" / "Threw it away"
-- [ ] Recipe suggestions (LLM)
+- [x] Recipe suggestions (LLM): `POST /recipes/suggestions`; Recipes tab form + cards, results kept in `mobile/src/recipes/store.ts`, recipe screen at `/recipe?index=` (Home still shows a dummy recipe)
 - [ ] "Cooked this": subtract a recipe's ingredients for x servings (see "Using up food" in docs/frontend-notes.md)
 - [ ] Photo recognition (LLM vision)
 
