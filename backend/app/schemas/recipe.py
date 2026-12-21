@@ -8,6 +8,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.models.dietary_profile import Allergen
+from app.services.units import UnitSystem
 
 
 class RecipeMode(StrEnum):
@@ -25,17 +26,25 @@ class RecipeRequest(BaseModel):
     # The app's local date, used to drop expired items. Sent by the app (like expires_by)
     # because the server's "today" in UTC can differ from the user's.
     today: date
+    # How to read "cup"/"tbsp"/"pint" and which units recipes are written in. Set in the
+    # app's Settings; US by default.
+    units: UnitSystem = UnitSystem.US
 
 
 # --- What the LLM returns ---------------------------------------------------------------
-# Kept small to save output tokens: refs instead of ids, no units (the server fills in each
-# item's own unit). Limits are loose on purpose: transform_schema can't pass maxLength to
-# the API, so a tight limit would make one wordy step fail the whole reply.
+# Kept small to save output tokens: refs instead of ids. Limits are loose on purpose:
+# transform_schema can't pass maxLength to the API, so a tight limit would make one wordy
+# step fail the whole reply.
 
 
 class LLMIngredientUse(BaseModel):
     ref: str = Field(max_length=10)  # "i1", "i2", ... from the prompt
-    amount_per_serving: float = Field(gt=0)
+    # Per serving, as the recipe would write it: 0.5 "cup", 150 "g", 2 "" (a count).
+    amount: float = Field(gt=0)
+    unit: str = Field(max_length=20)
+    # The model's own conversion into the item's unit. Used only when units alone can't
+    # convert (cup -> g, "bag" -> g); otherwise services/units does it exactly.
+    item_amount: float = Field(ge=0)
 
 
 class LLMMissingIngredient(BaseModel):
@@ -67,6 +76,15 @@ class RecipeItemUse(BaseModel):
     name: str
     amount_per_serving: float  # in the item's own unit, as needed by "Cooked this"
     unit: str | None
+    # True when amount_per_serving is the model's estimate (e.g. cups of a food kept in
+    # grams) rather than an exact unit conversion: show it with "≈".
+    approximate: bool
+    # True when the recipe wanted more than is on hand, so amount_per_serving was cut to
+    # all of it (quantity / servings).
+    capped: bool
+    # As the recipe writes it, per serving: 0.5 "cup". unit "" is a count.
+    recipe_amount: float
+    recipe_unit: str
     expires_on: date | None
     expires_on_latest: date | None
     expiry_estimated: bool

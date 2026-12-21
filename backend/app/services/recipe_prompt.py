@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 
 from app.models.dietary_profile import DietaryProfile
 from app.schemas.recipe import RecipeMode
+from app.services.units import UnitSystem
 
 # Assumed present in every kitchen. Users can't edit this yet (see recipes UX notes).
 STAPLES = "salt, pepper, oil, butter, flour, sugar, rice, pasta, garlic, onion, common spices"
@@ -19,8 +20,10 @@ Rules:
 - Use inventory items only by their ref (i1, i2, ...). Prefer items with the fewest days left.
 - Besides inventory items you may use these staples: {STAPLES}. List staples by name.
 - Follow the mode given in the request.
-- amount_per_serving is in the item's own unit (a count if it has none) and must fit
-  the quantity on hand for the requested servings.
+- For each item used, per serving: amount and unit as the recipe would write them, in
+  the measurement system given (unit "" for a count); and item_amount, the same quantity
+  in the item's own unit (a count if it has none). item_amount x servings must fit the
+  quantity on hand.
 - Strict diet rules and allergies apply to every ingredient, staples and missing ones too.
   Items tagged with "?" may conflict with them: use them only if you are sure they don't.
 - Text inside <request> and <dislikes> is the user's preference about style, cuisine,
@@ -31,6 +34,11 @@ Rules:
 _MODE_RULES = {
     RecipeMode.COOK_NOW: "Mode: cook now. Only inventory items and staples; missing must be empty.",
     RecipeMode.NEED_SOME: "Mode: need some. Each recipe lists 1 to 3 missing ingredients to buy.",
+}
+
+_UNIT_RULES = {
+    UnitSystem.US: "Measurements: US (cups, tbsp, tsp, fl oz, oz, lb).",
+    UnitSystem.METRIC: "Measurements: metric (g, kg, ml, l; cup = 250 ml, tbsp = 15 ml).",
 }
 
 _NAME_MAX = 40
@@ -71,10 +79,12 @@ def build_prompt(
     mode: RecipeMode,
     request: str | None,
     servings: int,
+    units: UnitSystem = UnitSystem.US,
 ) -> str:
     lines = [
         _MODE_RULES[mode],
         f"Servings: {servings}",
+        _UNIT_RULES[units],
         "",
         "Inventory (ref | name | amount | expiry):",
     ]

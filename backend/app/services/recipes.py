@@ -19,6 +19,7 @@ from app.repositories import dietary_profiles as profiles_repo
 from app.repositories import items as items_repo
 from app.schemas.item import ItemListParams, ItemSort
 from app.schemas.recipe import (
+    LLMIngredientUse,
     LLMRecipe,
     LLMRecipeList,
     MissingIngredient,
@@ -31,6 +32,7 @@ from app.schemas.recipe import (
 from app.services.dietary_rules import DietCheck, Verdict, check_item
 from app.services.errors import InvalidInputError, ServiceUnavailableError
 from app.services.recipe_prompt import SYSTEM_PROMPT, PromptItem, build_prompt, item_ref
+from app.services.units import convert
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +40,9 @@ MAX_PROMPT_ITEMS = 40  # soonest-expiring first; bounds input tokens for big inv
 MAX_TOKENS = 1500  # 3 short recipes need about 1000
 MAX_RECIPES = 3
 MAX_MISSING = 3  # "Need 1-3 items" mode
+# Slack before capping an amount at the quantity on hand: absorbs rounding such as
+# 3 x 0.33 lb for a 1 lb pack.
+CAP_TOLERANCE = 1.02
 
 
 @dataclass(frozen=True)
@@ -59,7 +64,7 @@ def suggest_recipes(
 
     by_ref = {item_ref(i): c for i, c in enumerate(candidates)}
     prompt_items = [_prompt_item(c, req.today) for c in candidates]
-    prompt = build_prompt(prompt_items, profile, req.mode, req.request, req.servings)
+    prompt = build_prompt(prompt_items, profile, req.mode, req.request, req.servings, req.units)
     try:
         result = llm.generate(
             system=SYSTEM_PROMPT, prompt=prompt, output_type=LLMRecipeList, max_tokens=MAX_TOKENS
@@ -114,21 +119,7 @@ def _to_suggestion(
     if req.mode is RecipeMode.NEED_SOME and not 1 <= len(raw.missing) <= MAX_MISSING:
         return None
 
-    uses = []
-    for use in raw.uses:
-        item, check = by_ref[use.ref].item, by_ref[use.ref].check
-        uses.append(
-            RecipeItemUse(
-                item_id=item.id,
-                name=item.name,
-                amount_per_serving=use.amount_per_serving,
-                unit=item.unit,  # always the item's own unit, never the model's
-                expires_on=item.expires_on,
-                expires_on_latest=item.expires_on_latest,
-                expiry_estimated=item.expiry_estimated,
-                may_contain=check.may_contain,
-            )
-        )
+    uses = [_item_use(use, by_ref[use.ref], req) for use in raw.uses]
     return RecipeSuggestion(
         title=raw.title,
         description=raw.description,
@@ -138,4 +129,41 @@ def _to_suggestion(
         staples=raw.staples,
         missing=[MissingIngredient(name=m.name, amount=m.amount) for m in raw.missing],
         steps=raw.steps,
+    )
+
+
+def _item_use(use: LLMIngredientUse, candidate: _Candidate, req: RecipeRequest) -> RecipeItemUse:
+    """The use in the item's own unit, never more than is on hand.
+
+    Units are converted in code when they can be (453 g -> 1 lb, exact). Only when they
+    can't (cups of a food kept in grams, "2" of a "bag") is the model's own item_amount
+    used, marked approximate. Either way the amount is capped at the quantity on hand: the
+    model has been seen answering in grams for an item kept in pounds."""
+    item = candidate.item
+    exact = convert(use.amount, use.unit, item.unit, req.units)
+    per_serving = exact if exact is not None else use.item_amount
+    capped = per_serving * req.servings > item.quantity * CAP_TOLERANCE
+    if capped:
+        logger.info(
+            "Capped %s: %g %s per serving x %d > %g on hand",
+            use.ref,
+            per_serving,
+            item.unit or "",
+            req.servings,
+            item.quantity,
+        )
+        per_serving = item.quantity / req.servings
+    return RecipeItemUse(
+        item_id=item.id,
+        name=item.name,
+        amount_per_serving=per_serving,
+        unit=item.unit,  # always the item's own unit, never the model's
+        approximate=exact is None,
+        capped=capped,
+        recipe_amount=use.amount,
+        recipe_unit=use.unit,
+        expires_on=item.expires_on,
+        expires_on_latest=item.expires_on_latest,
+        expiry_estimated=item.expiry_estimated,
+        may_contain=candidate.check.may_contain,
     )

@@ -13,6 +13,7 @@ from app.providers.llm import LLMOutputError, LLMResult, LLMUnavailableError, LL
 from app.schemas.recipe import LLMRecipe, LLMRecipeList, RecipeMode, RecipeRequest
 from app.services.errors import InvalidInputError, ServiceUnavailableError
 from app.services.recipes import MAX_PROMPT_ITEMS, suggest_recipes
+from app.services.units import UnitSystem
 
 TODAY = date(2026, 12, 20)
 USER = uuid4()
@@ -36,7 +37,7 @@ def _recipe(*refs: str, missing: int = 0, title: str = "Omelette") -> LLMRecipe:
         title=title,
         description="Quick and easy.",
         minutes=15,
-        uses=[{"ref": ref, "amount_per_serving": 1.5} for ref in refs],
+        uses=[{"ref": ref, "amount": 0.5, "unit": "", "item_amount": 0.5} for ref in refs],
         staples=["salt"],
         missing=[{"name": f"herb {n}", "amount": "1 bunch"} for n in range(missing)],
         steps=["Whisk.", "Cook."],
@@ -52,8 +53,8 @@ def _add(session: Session, name: str, days: int | None = 5, **fields) -> Item:
     return item
 
 
-def _suggest(session, llm, mode=RecipeMode.COOK_NOW, servings=2):
-    req = RecipeRequest(mode=mode, servings=servings, today=TODAY)
+def _suggest(session, llm, mode=RecipeMode.COOK_NOW, servings=2, units=UnitSystem.US):
+    req = RecipeRequest(mode=mode, servings=servings, today=TODAY, units=units)
     return suggest_recipes(session, llm, USER, req)
 
 
@@ -149,3 +150,50 @@ def test_llm_errors_become_service_unavailable(session: Session, error):
     _add(session, "eggs")
     with pytest.raises(ServiceUnavailableError):
         _suggest(session, FakeLLM(error=error))
+
+
+def _use(amount: float, unit: str, item_amount: float) -> LLMRecipe:
+    recipe = _recipe("i1")
+    recipe.uses[0].amount, recipe.uses[0].unit = amount, unit
+    recipe.uses[0].item_amount = item_amount
+    return recipe
+
+
+def test_units_convert_exactly_and_ignore_the_models_estimate(session: Session):
+    # The bug that started this: grams for an item kept in pounds.
+    _add(session, "ground beef", quantity=2, unit="Lb")
+    use = _suggest(session, FakeLLM(_use(453.59237, "g", 999))).recipes[0].uses[0]
+    assert use.amount_per_serving == pytest.approx(1.0)
+    assert (use.approximate, use.capped) == (False, False)
+    assert (use.recipe_amount, use.recipe_unit) == (453.59237, "g")
+
+
+def test_weight_vs_volume_uses_the_models_estimate(session: Session):
+    _add(session, "butter", quantity=250, unit="g")
+    use = _suggest(session, FakeLLM(_use(0.25, "cup", 56))).recipes[0].uses[0]
+    assert use.amount_per_serving == 56
+    assert use.approximate is True
+
+
+def test_amounts_are_capped_at_the_quantity_on_hand(session: Session):
+    _add(session, "ground beef", quantity=1, unit="lb")
+    use = _suggest(session, FakeLLM(_use(900, "g", 2)), servings=2).recipes[0].uses[0]
+    assert use.amount_per_serving == pytest.approx(0.5)  # all of it, over 2 servings
+    assert use.capped is True
+
+
+def test_rounding_just_over_the_quantity_is_not_capped(session: Session):
+    _add(session, "ground beef", quantity=1, unit="lb")
+    use = _suggest(session, FakeLLM(_use(0.34, "lb", 0.34)), servings=3).recipes[0].uses[0]
+    assert (use.amount_per_serving, use.capped) == (0.34, False)
+
+
+@pytest.mark.parametrize(
+    ("units", "litres"), [(UnitSystem.US, 0.2365882), (UnitSystem.METRIC, 0.25)]
+)
+def test_measurement_system_sets_the_cup_and_the_prompt(session: Session, units, litres):
+    _add(session, "milk", quantity=2, unit="L")
+    llm = FakeLLM(_use(1, "cup", 0.25))
+    use = _suggest(session, llm, units=units).recipes[0].uses[0]
+    assert use.amount_per_serving == pytest.approx(litres)
+    assert f"Measurements: {'US' if units is UnitSystem.US else 'metric'}" in llm.prompts[0]

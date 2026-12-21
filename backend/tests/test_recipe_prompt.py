@@ -96,6 +96,7 @@ def test_request_schema_limits():
     ok = RecipeRequest(mode="cook_now", request="  quick  ", today="2026-12-20")
     assert ok.request == "quick"
     assert ok.servings == 2
-    for bad in ({"servings": 9}, {"request": "x" * 121}, {"extra": 1}):
+    assert ok.units == "us"
+    for bad in ({"servings": 9}, {"request": "x" * 121}, {"extra": 1}, {"units": "imperial"}):
         with pytest.raises(ValidationError):
             RecipeRequest(mode="cook_now", today="2026-12-20", **bad)
