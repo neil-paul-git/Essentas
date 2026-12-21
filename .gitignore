@@ -11,6 +11,9 @@ __pycache__/
 .env.*
 !.env.example
 
+# Private design notes
+docs/private/
+
 # Expo / Node (mobile/)
 node_modules/
 .expo/
