@@ -53,7 +53,7 @@ export default function HomeScreen() {
         <Stat value={expired} label="Expired" color={colors.danger} />
       </View>
 
-      <SectionTitle>Use Soon<Script:module></Script:module>oon</SectionTitle>
+      <SectionTitle>Use Soon</SectionTitle>
       {state.kind === 'loading' && <ActivityIndicator color={colors.accent} />}
       {state.kind === 'error' && (
         <View style={styles.status}>
@@ -75,7 +75,7 @@ export default function HomeScreen() {
       ))}
       <Link href="/food" asChild>
         <Pressable style={styles.seeAll}>
-          <Text style={styles.seeAllText}>See all food</Text>
+          <Text style={styles.seeAllText}>See all food items</Text>
         </Pressable>
       </Link>
 
