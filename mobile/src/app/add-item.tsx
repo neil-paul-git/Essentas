@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Keyboard,
   Platform,
   Pressable,
   ScrollView,
@@ -171,13 +172,22 @@ export default function AddItemScreen() {
     setPicked(null);
   };
 
+  // The form's ScrollView keeps the keyboard open when a button is tapped (see
+  // keyboardShouldPersistTaps), so anything that ends the typing closes it itself.
   const pickFood = (food: FoodSuggestion) => {
+    Keyboard.dismiss();
     setName(food.name);
     setPicked(food);
   };
 
+  const pickLocation = (next: Location) => {
+    Keyboard.dismiss();
+    setLocation(next);
+  };
+
   // newQuantity is set by "Used some"; any other edits on the form are saved with it.
   const handleSave = async (newQuantity?: number) => {
+    Keyboard.dismiss(); // so it can't cover an error message
     const amount = newQuantity ?? parseAmount(quantity);
     if (!name.trim()) return setError('Enter a name.');
     if (!Number.isFinite(amount) || amount <= 0 || amount > MAX_QUANTITY) {
@@ -267,6 +277,7 @@ export default function AddItemScreen() {
   // Android shows the picker as a system dialog, opened imperatively. iOS has no dialog,
   // so the calendar is shown inline under the field and the field toggles it.
   const openPicker = () => {
+    Keyboard.dismiss();
     if (Platform.OS === 'android') {
       DateTimePickerAndroid.open({ value: expiry ?? localToday(), mode: 'date', onChange: onPickDate });
     } else {
@@ -321,6 +332,8 @@ export default function AddItemScreen() {
       contentContainerStyle={contentStyle}
       // Without this, the first tap on Save only closes the keyboard.
       keyboardShouldPersistTaps="handled"
+      // Scrolling closes the keyboard. The iPhone number pad has no Done key to do it.
+      keyboardDismissMode="on-drag"
     >
       {header}
 
@@ -348,6 +361,7 @@ export default function AddItemScreen() {
         // Not after a scan: the name is about to be filled in from the product, so the
         // keyboard would only pop up and get in the way.
         autoFocus={!editing && !barcode}
+        returnKeyType="done"
         maxLength={200}
       />
       {picked ? (
@@ -389,7 +403,7 @@ export default function AddItemScreen() {
         {locations.map((loc) => (
           <Pressable
             key={loc}
-            onPress={() => setLocation(loc)}
+            onPress={() => pickLocation(loc)}
             style={[styles.segment, loc === location && styles.segmentOn]}
             accessibilityRole="radio"
             accessibilityState={{ selected: loc === location }}
