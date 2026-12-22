@@ -7,7 +7,7 @@ import { useAuth } from '@/auth/AuthProvider';
 import { Icon } from '@/components/Icon';
 import { RecipeCard, RecipeCardSkeleton } from '@/components/RecipeCard';
 import { Screen } from '@/components/Screen';
-import { requestRecipes, useRecipes } from '@/recipes/store';
+import { requestRecipes, useRecipes, type RecipeAsk } from '@/recipes/store';
 import { makeStyles, useTheme } from '@/theme/ThemeProvider';
 
 const modes: { value: RecipeMode; label: string }[] = [
@@ -24,20 +24,18 @@ export default function RecipesScreen() {
   const styles = useStyles();
   const { colors } = useTheme();
   const userId = useAuth().session?.user.id;
-  const { recipes, lastRequest, loading, error } = useRecipes(userId);
+  const { recipes, resultsFor, loading, error } = useRecipes(userId);
 
-  // Start from the last request, so the form matches the results on screen.
-  const [mode, setMode] = useState<RecipeMode>(lastRequest?.mode ?? 'cook_now');
-  const [mood, setMood] = useState(lastRequest?.request ?? '');
-  const [servings, setServings] = useState(lastRequest?.servings ?? 2);
+  // Start from the request behind the results, so the form matches the cards on screen.
+  const [mode, setMode] = useState<RecipeMode>(resultsFor?.mode ?? 'cook_now');
+  const [mood, setMood] = useState(resultsFor?.request ?? '');
+  const [servings, setServings] = useState(resultsFor?.servings ?? 2);
 
+  // Both Suggest and Try again send what the form says now; the summary line above the
+  // cards says which request they came from.
   const suggest = () => {
     if (!userId) return;
     requestRecipes(userId, { mode, request: mood.trim() || undefined, servings });
-  };
-  // Re-sends what produced the cards on screen, even if the form has changed since.
-  const tryAgain = () => {
-    if (userId && lastRequest) requestRecipes(userId, lastRequest);
   };
 
   return (
@@ -109,6 +107,9 @@ export default function RecipesScreen() {
       )}
       {error && error.kind !== 'no_food' && <Text style={styles.error}>{error.message}</Text>}
 
+      {!loading && recipes && resultsFor && (
+        <Text style={styles.summary}>{summaryText(resultsFor)}</Text>
+      )}
       {loading ? (
         [0, 1, 2].map((i) => <RecipeCardSkeleton key={i} />)
       ) : recipes?.length === 0 ? (
@@ -123,9 +124,9 @@ export default function RecipesScreen() {
         ))
       )}
 
-      {!loading && recipes && lastRequest && (
+      {!loading && recipes && (
         <Pressable
-          onPress={tryAgain}
+          onPress={suggest}
           style={({ pressed }) => [styles.again, pressed && styles.pressed]}
           accessibilityRole="button"
         >
@@ -139,7 +140,17 @@ export default function RecipesScreen() {
   );
 }
 
-type StepProps = { icon: 'minus' | 'add'; label: string; disabled: boolean; onPress: () => void };
+// "Cook now · 2 servings · “veg”"
+function summaryText({ mode, servings, request }: RecipeAsk): string {
+  const parts = [
+    modes.find((m) => m.value === mode)?.label ?? mode,
+    `${servings} ${servings === 1 ? 'serving' : 'servings'}`,
+  ];
+  if (request) parts.push(`“${request}”`);
+  return parts.join(' · ');
+}
+
+type StepProps ={ icon: 'minus' | 'add'; label: string; disabled: boolean; onPress: () => void };
 
 function StepButton({ icon, label, disabled, onPress }: StepProps) {
   const styles = useStyles();
@@ -223,6 +234,7 @@ const useStyles = makeStyles((t) => ({
   link: { color: t.colors.accent, fontSize: 14, fontWeight: '700' },
   error: { color: t.colors.danger, fontSize: 14 },
   hint: { color: t.colors.textFaint, fontSize: 14, textAlign: 'center' },
+  summary: { color: t.colors.textMuted, fontSize: 14 },
   again: {
     alignSelf: 'center',
     paddingHorizontal: t.spacing.xl,

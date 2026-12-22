@@ -18,7 +18,7 @@ export type SuggestError =
 export type RecipesState = {
   userId: string | null; // whose results these are, so a new sign-in doesn't see them
   recipes: RecipeSuggestion[] | null; // null until the first success
-  lastRequest: RecipeAsk | null; // re-sent by "Try again"
+  resultsFor: RecipeAsk | null; // the request that produced `recipes`, shown above them
   loading: boolean;
   error: SuggestError | null;
 };
@@ -26,7 +26,7 @@ export type RecipesState = {
 const EMPTY: RecipesState = {
   userId: null,
   recipes: null,
-  lastRequest: null,
+  resultsFor: null,
   loading: false,
   error: null,
 };
@@ -56,14 +56,15 @@ export async function requestRecipes(userId: string, request: RecipeAsk) {
   // A different user starts from nothing; the same user keeps the old recipes until the
   // new ones arrive, so a failed retry doesn't wipe them.
   const base = state.userId === userId ? state : { ...EMPTY, userId };
-  setState({ ...base, lastRequest: request, loading: true, error: null });
+  setState({ ...base, loading: true, error: null });
   try {
     const recipes = await suggestRecipes({
       ...request,
       today: toIsoDate(localToday()),
       units: getUnitSystem(),
     });
-    if (id === requestId) setState({ ...state, recipes, loading: false });
+    // Recipes and their request change together, so a failed retry keeps both.
+    if (id === requestId) setState({ ...state, recipes, resultsFor: request, loading: false });
   } catch (error) {
     console.warn('Recipe suggestions failed:', error);
     if (id === requestId) setState({ ...state, loading: false, error: toSuggestError(error) });
