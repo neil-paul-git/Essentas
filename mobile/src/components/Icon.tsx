@@ -30,7 +30,9 @@ const icons = {
   logout: { ios: 'rectangle.portrait.and.arrow.right', android: 'logout' },
   produce: { ios: 'carrot', android: 'nutrition' },
   dairy: { ios: 'drop', android: 'water_drop' },
-  meat: { ios: 'fish', android: 'set_meal' },
+  // SF Symbols has no meat glyph; a flame (grilling) is the closest.
+  meat: { ios: 'flame', android: 'kebab_dining' },
+  seafood: { ios: 'fish', android: 'set_meal' },
   bakery: { ios: 'birthday.cake', android: 'bakery_dining' },
   leftovers: { ios: 'frying.pan', android: 'skillet' },
   drinks: { ios: 'cup.and.saucer', android: 'local_cafe' },

@@ -5,11 +5,11 @@ import { Icon, type IconName } from '@/components/Icon';
 import { expiryLabel, expiryStatus } from '@/inventory/expiry';
 import { makeStyles, useTheme } from '@/theme/ThemeProvider';
 
-// 15 categories, 6 food icons: the closest match until there are more icons.
+// 15 categories, 7 food icons: the closest match until there are more icons.
 const categoryIcons: Record<Category, IconName> = {
   dairy_eggs: 'dairy',
   meat_poultry: 'meat',
-  seafood: 'meat',
+  seafood: 'seafood',
   fruit: 'produce',
   vegetables: 'produce',
   bakery: 'bakery',
