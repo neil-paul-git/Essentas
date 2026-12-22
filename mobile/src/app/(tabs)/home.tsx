@@ -2,12 +2,14 @@ import { Link, router } from 'expo-router';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 
 import { countItems, listItems } from '@/api/client';
+import { useAuth } from '@/auth/AuthProvider';
 import { FoodRow } from '@/components/FoodRow';
 import { Icon } from '@/components/Icon';
+import { RecipeCard, RecipeCardSkeleton } from '@/components/RecipeCard';
 import { Screen, SectionTitle } from '@/components/Screen';
-import { dummyRecipes } from '@/data/dummy';
 import { expiryStatus, localToday, toIsoDate } from '@/inventory/expiry';
 import { useFocusLoad } from '@/lib/useFocusLoad';
+import { useRecipes } from '@/recipes/store';
 import { makeStyles, useTheme } from '@/theme/ThemeProvider';
 
 // Items that expire by tomorrow, expired ones included: exactly the items labelled "Use
@@ -23,12 +25,14 @@ function fetchUseSoon() {
 // only blanks its tile. The database counts the rows; nothing is downloaded.
 const fetchTotal = () => countItems();
 
-// Overview: counts, the items to use first, and one recipe idea (still dummy data).
+// Overview: counts, the items to use first, and the top recipe from the Recipes tab.
 export default function HomeScreen() {
   const styles = useStyles();
   const { colors } = useTheme();
   const { state, retry } = useFocusLoad(fetchUseSoon);
   const { state: totalState } = useFocusLoad(fetchTotal);
+  // Read from the recipes store, never fetched here: each suggestion is a paid LLM call.
+  const recipes = useRecipes(useAuth().session?.user.id);
 
   const items = state.kind === 'loaded' ? state.data : [];
   const expired = items.filter((i) => expiryStatus(i) === 'expired').length;
@@ -39,17 +43,17 @@ export default function HomeScreen() {
     state.kind === 'loaded' && totalState.kind === 'loaded'
       ? Math.max(0, totalState.data - items.length)
       : '–';
-  const idea = dummyRecipes[0];
+  const idea = recipes.recipes?.[0];
 
   return (
-    <Screen title="Home" subtitle="Here's what's in your kitchen today.">
+    <Screen title="Home" subtitle="An overview of your food and recipes">
       <View style={styles.stats}>
         <Stat value={other} label="Other Items" color={colors.text} />
         <Stat value={soon} label="Use soon" color={colors.caution} />
         <Stat value={expired} label="Expired" color={colors.danger} />
       </View>
 
-      <SectionTitle>Use it soon</SectionTitle>
+      <SectionTitle>Use Soon<Script:module></Script:module>oon</SectionTitle>
       {state.kind === 'loading' && <ActivityIndicator color={colors.accent} />}
       {state.kind === 'error' && (
         <View style={styles.status}>
@@ -75,16 +79,32 @@ export default function HomeScreen() {
         </Pressable>
       </Link>
 
-      <SectionTitle>Recipe idea</SectionTitle>
-      <Link href="/recipes" asChild>
-        <Pressable style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
-          <Icon name="sparkles" size={22} color={colors.accent} />
-          <View style={styles.cardBody}>
-            <Text style={styles.cardTitle}>{idea.title}</Text>
-            <Text style={styles.cardMeta}>Uses {idea.uses.join(', ')}</Text>
-          </View>
-        </Pressable>
-      </Link>
+      <SectionTitle>Top Recipe</SectionTitle>
+      {recipes.loading ? (
+        <RecipeCardSkeleton />
+      ) : idea ? (
+        <>
+          <RecipeCard
+            recipe={idea}
+            onPress={() => router.push({ pathname: '/recipe', params: { index: '0' } })}
+          />
+          <Link href="/recipes" asChild>
+            <Pressable style={styles.seeAll}>
+              <Text style={styles.seeAllText}>See all recipes</Text>
+            </Pressable>
+          </Link>
+        </>
+      ) : (
+        <Link href="/recipes" asChild>
+          <Pressable style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
+            <Icon name="sparkles" size={22} color={colors.accent} />
+            <View style={styles.cardBody}>
+              <Text style={styles.cardTitle}>Get Recipe Ideas</Text>
+              <Text style={styles.cardMeta}>Using ingredients you already have.</Text>
+            </View>
+          </Pressable>
+        </Link>
+      )}
     </Screen>
   );
 }

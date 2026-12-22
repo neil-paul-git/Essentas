@@ -11,10 +11,10 @@ import { requestRecipes, useRecipes, type RecipeAsk } from '@/recipes/store';
 import { makeStyles, useTheme } from '@/theme/ThemeProvider';
 
 const modes: { value: RecipeMode; label: string }[] = [
-  { value: 'cook_now', label: 'Cook now' },
-  { value: 'need_some', label: 'Need 1–3 items' },
+  { value: 'cook_now', label: 'Ready to Cook' },
+  { value: 'need_some', label: 'Need 1–3 Items' },
 ];
-const MAX_MOOD = 120; // RecipeRequest.request max_length on the server
+const MAX_MOOD = 100; // RecipeRequest.request max_length on the server
 const MIN_SERVINGS = 1;
 const MAX_SERVINGS = 8;
 
@@ -39,7 +39,7 @@ export default function RecipesScreen() {
   };
 
   return (
-    <Screen title="Recipes" subtitle="Ideas built from what you already have.">
+    <Screen title="Recipes" subtitle="Generate ideas based on what you have.">
       <View style={styles.segments}>
         {modes.map(({ value, label }) => (
           <Pressable
@@ -113,7 +113,7 @@ export default function RecipesScreen() {
       {loading ? (
         [0, 1, 2].map((i) => <RecipeCardSkeleton key={i} />)
       ) : recipes?.length === 0 ? (
-        <Text style={styles.hint}>No recipes fit this time. Try again or change your request.</Text>
+        <Text style={styles.hint}>No recipes matched. Try again or change your request.</Text>
       ) : (
         recipes?.map((recipe, i) => (
           <RecipeCard
@@ -140,7 +140,7 @@ export default function RecipesScreen() {
   );
 }
 
-// "Cook now · 2 servings · “veg”"
+// "Ready To Cook · 2 servings · “veg”"
 function summaryText({ mode, servings, request }: RecipeAsk): string {
   const parts = [
     modes.find((m) => m.value === mode)?.label ?? mode,
