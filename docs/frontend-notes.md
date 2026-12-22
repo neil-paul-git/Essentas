@@ -57,6 +57,11 @@ the form); "Used it all", "Threw it away" and "Delete" remove the item
 button with a servings picker works out how much of each inventory item the recipe used
 for x servings, then shows a **confirmation sheet** listing each proposed deduction,
 which the user can edit before applying. Never subtract silently.
+- The sheet is small and slides up from the bottom, with an ✕ (cancel) and a ✓ (confirm).
+- A **Servings cooked** field on the sheet scales every deduction live. It starts at the
+  recipe's servings and takes whole numbers for now.
+- When several items are the same food (two milks with different dates), use up the one that
+  expires first, then the next.
 - The recipe response must reference inventory items by `id` with an amount per serving
   in the item's own unit, so plan for this when designing the recipe schema.
 - Units won't always match ("200 g" of spinach vs. "1 bag"); when they don't, the sheet
@@ -66,6 +71,28 @@ which the user can edit before applying. Never subtract silently.
 
 **Later idea (post-MVP, needs a schema change):** record *why* food left the inventory
 (eaten vs. thrown away) as events, to show "food saved vs. wasted" stats.
+
+## Duplicate items (planned)
+
+Today every add creates a new item, even an exact copy of an existing one. Plan: one shared
+"same food" rule in the backend, used in two ways.
+
+**Same food:** same barcode, or same `foodkeeper_id`, or the same name (ignoring case and
+plurals). Two brands with different names stay different foods.
+
+| | When | Result |
+|---|---|---|
+| **Merge** (on add) | Same food, place and expiry, and units that convert | One item, amounts added |
+| **Add up** (when reading) | Same food, but different expiry or place | Items stay separate; recipes use the total |
+
+- Example: a can added twice on one day becomes "2 cans". New milk next to older milk stays
+  two items, because each needs its own expiry label.
+- "Same expiry" means the same dates and the same kind: an estimate never merges with a date
+  the user set.
+- Different barcodes never merge, even if the names match: the products can differ in
+  ingredients and allergens.
+- Never merge silently: say "Added to your chickpeas, now 2 cans".
+- "2" and "2 cans" don't convert, so they stay separate. A unit picker would make this rarer.
 
 ## Storage place warnings (planned)
 
