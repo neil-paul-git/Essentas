@@ -78,17 +78,20 @@ def _set_estimated_expiry(item: Item, result: spoilage_service.SpoilageEstimate 
 def _set_category(
     session: Session, item: Item, result: spoilage_service.SpoilageEstimate | None
 ) -> None:
-    category = categories.from_foodkeeper(result.food.category if result else None)
+    category = categories.from_foodkeeper(result.category if result else None)
     # The product was just read by the estimate, so this is usually served from the
     # session without another query.
     product = products_repo.get(session, item.barcode) if item.barcode else None
     if product is not None and product.found:
         # A FoodKeeper match on a name is trustworthy; one found only through a category
         # tag's text is not ("sodas" matches Baking soda). Prefer our direct tag mapping.
-        # A food the user picked is trusted like a name match.
+        # A food the user picked is trusted like a name match. No category means only the
+        # general "Canned goods" entry matched, which doesn't say what the food is.
         picked = result is not None and result.food.id == item.foodkeeper_id
         weak_match = not picked and (
-            result is None or result.matched_text not in (item.name, product.name)
+            result is None
+            or result.category is None
+            or result.matched_text not in (item.name, product.name)
         )
         from_tags = categories.from_off_tags(product.categories)
         if weak_match and from_tags is not Category.OTHER:

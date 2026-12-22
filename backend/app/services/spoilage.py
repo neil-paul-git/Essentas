@@ -29,6 +29,11 @@ _GENERIC_WORDS = frozenset(
     "jar bottle bottled can box bag bagged tub chopped sliced diced "
     "breakfast lunch dinner meal".split()
 )
+# A name with one of these is matched against canned foods only (see match_food).
+_CANNED_WORDS = frozenset({"canned", "tinned"})
+# "Canned goods, high acid", 12-18 months: for canned foods FoodKeeper doesn't list. Of its
+# two general entries this is the shorter one (low acid is 2-5 years), so the cautious pick.
+_CANNED_GOODS_ID = 373
 _DAYS_PER_UNIT = {"hours": 1 / 24, "days": 1, "weeks": 7, "months": 30, "years": 365}
 
 
@@ -51,6 +56,7 @@ class Food:
     keywords: tuple[tuple[str, ...], ...]  # each keyword phrase as normalised words
     name_words: frozenset[str]
     storage: dict[Location, StorageInfo | None]
+    canned: bool  # its name or subtitle says canned, or in cans
 
 
 @dataclass(frozen=True)
@@ -61,6 +67,10 @@ class SpoilageEstimate:
     expires_on: date | None
     expires_on_latest: date | None
     matched_text: str
+    # FoodKeeper category of the food itself, which isn't always food.category: canned
+    # salmon keeps like "Canned goods" but is still seafood, which the diet rules rely on.
+    # None if the name matched nothing and only the general canned entry was used.
+    category: str | None
 
 
 # --- Text normalisation -------------------------------------------------------------
@@ -110,6 +120,7 @@ def _parse_food(raw: dict[str, Any]) -> Food:
         keywords=meaningful,
         name_words=frozenset(words(raw["name"])) - _GENERIC_WORDS,
         storage=storage,
+        canned=not {"canned", "can"}.isdisjoint(words(f"{raw['name']} {raw['subtitle'] or ''}")),
     )
 
 
@@ -145,17 +156,31 @@ def _score(food: Food, query: tuple[str, ...], location: Location) -> tuple | No
     )
 
 
+def _best_match(query: tuple[str, ...], location: Location, foods: Iterable[Food]) -> Food | None:
+    scored = [(s, f) for f in foods if (s := _score(f, query, location)) is not None]
+    return max(scored, key=lambda pair: pair[0])[1] if scored else None
+
+
 def match_food(
     texts: Iterable[str], location: Location, foods: Sequence[Food] | None = None
 ) -> tuple[Food, str] | None:
     """Best FoodKeeper food for the first text that matches anything, else None.
-    Texts are tried in order of trust: the user's name first, then product data."""
+    Texts are tried in order of trust: the user's name first, then product data.
+
+    A canned food in the pantry only matches canned foods, or else the general "Canned
+    goods" entry: "canned peaches" would otherwise be fruit pies, gone in a day. Pantry
+    only, because that's the one place FoodKeeper has times for canned goods, and a can in
+    the fridge is probably open."""
     foods = load_foods() if foods is None else foods
     for text in texts:
         query = words(text)
-        scored = [(s, f) for f in foods if (s := _score(f, query, location)) is not None]
-        if scored:
-            return max(scored, key=lambda pair: pair[0])[1], text
+        if location is Location.PANTRY and not _CANNED_WORDS.isdisjoint(query):
+            canned = (food for food in foods if food.canned)
+            match = _best_match(query, location, canned) or get_food(_CANNED_GOODS_ID)
+        else:
+            match = _best_match(query, location, foods)
+        if match is not None:
+            return match, text
     return None
 
 
@@ -185,14 +210,18 @@ def estimate(
     added_on: date,
     foods: Sequence[Food] | None = None,
 ) -> SpoilageEstimate | None:
+    foods = load_foods() if foods is None else foods
     match = match_food(texts, location, foods)
     if match is None:
         return None
-    return _estimate_from(*match, location, added_on)
+    food, text = match
+    # The plain match, without the canned rule, says what kind of food it is.
+    plain = _best_match(words(text), location, foods)
+    return _estimate_from(food, text, location, added_on, plain.category if plain else None)
 
 
 def _estimate_from(
-    food: Food, matched_text: str, location: Location, added_on: date
+    food: Food, matched_text: str, location: Location, added_on: date, category: str | None
 ) -> SpoilageEstimate:
     storage = food.storage.get(location)
     return SpoilageEstimate(
@@ -202,6 +231,7 @@ def _estimate_from(
         expires_on=expiry_from(added_on, storage),
         expires_on_latest=latest_expiry_from(added_on, storage),
         matched_text=matched_text,
+        category=category,
     )
 
 
@@ -218,7 +248,7 @@ def estimate_for(
     products table: never calls Open Food Facts."""
     # An ID that no longer exists falls through to name matching rather than failing.
     if food_id is not None and (food := get_food(food_id)) is not None:
-        return _estimate_from(food, food.name, location, added_on)
+        return _estimate_from(food, food.name, location, added_on, food.category)
     texts = [name]
     product = products_repo.get(session, barcode) if barcode else None
     if product is not None and product.found:

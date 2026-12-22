@@ -146,6 +146,44 @@ def test_real_data_common_foods(name, location, food_name, days) -> None:
     assert result.expires_on == ADDED + timedelta(days=days)
 
 
+@pytest.mark.parametrize(
+    ("name", "food_id", "days"),
+    [
+        # FoodKeeper's own canned foods still win.
+        ("Canned tuna", 618, 3 * 365),
+        ("Tinned coconut milk", 602, 2 * 365),
+        # Listed under low acid (2-5 years) or high acid (12-18 months) canned goods.
+        ("Canned black beans", 372, 2 * 365),
+        ("Canned chopped tomatoes", 373, 360),
+        # Not listed as canned at all: the general entry with the shorter time.
+        ("Canned chickpeas", 373, 360),
+        ("Canned peaches", 373, 360),  # was "Fruit pies", 1 day
+        ("Canned salmon", 373, 360),
+    ],
+)
+def test_canned_food_in_the_pantry_is_estimated_as_canned(name, food_id, days) -> None:
+    result = estimate([name], Location.PANTRY, ADDED)
+
+    assert result is not None
+    assert result.food.id == food_id
+    assert result.expires_on == ADDED + timedelta(days=days)
+
+
+def test_canned_rule_is_for_the_pantry_only() -> None:
+    """A can in the fridge is probably open, so it must not get a year."""
+    match = match_food(["Canned artichokes"], Location.FRIDGE)
+
+    assert match is not None
+    assert match[0].name == "Artichokes, whole"
+
+
+def test_canned_word_in_product_name_is_used() -> None:
+    match = match_food(["Chickpeas", "Canned chickpeas"], Location.PANTRY)
+
+    assert match is not None
+    assert (match[0].name, match[1]) == ("Canned goods", "Canned chickpeas")
+
+
 def test_real_data_note_instead_of_time() -> None:
     result = estimate(["Artichokes"], Location.FREEZER, ADDED)
 

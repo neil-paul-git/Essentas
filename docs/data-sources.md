@@ -39,3 +39,7 @@ exception to the "no large data files" rule.
   `Package use-by date`. These give no estimated date.
 - Keywords are noisy: single words like "jar", "breakfast" or "whole" appear as
   keywords. The matcher ignores a list of such generic words on their own.
+- FoodKeeper lists few canned foods by name. In the pantry, names with "canned" or
+  "tinned" match only its canned foods, else "Canned goods, high acid" (12-18 months,
+  the shorter of its two general entries). In the fridge a can is probably open, so
+  it's matched like any other food.

@@ -59,6 +59,9 @@ def _create(client, headers, **body) -> dict:
         # FoodKeeper's rice in the fridge is cooked rice, under Deli & Prepared Foods
         ("Basmati rice", "fridge", "prepared"),
         ("Mystery jar", "pantry", "other"),
+        # The estimate uses "Canned goods", but it's still seafood: the diet rules need that
+        ("Canned salmon", "pantry", "seafood"),
+        ("Canned chickpeas", "pantry", "other"),
     ],
 )
 def test_create_fills_category(client, auth_headers, name, location, category) -> None:
@@ -112,6 +115,18 @@ def test_off_tags_beat_foodkeeper_match_on_tag_text(
     item = _create(client, auth_headers(), name="Zesty Zingers", barcode="5000328657950")
 
     assert item["category"] == category
+
+
+def test_off_tags_beat_the_general_canned_entry(client, auth_headers, food_provider) -> None:
+    """ "Canned goods" gives an unlisted food a date, but doesn't say what the food is."""
+    food_provider.products["5000328657950"] = ProductData(
+        barcode="5000328657950", name="Canned sardines", categories=["en:seafood", "en:fishes"]
+    )
+
+    item = _create(client, auth_headers(), location="pantry", barcode="5000328657950")
+
+    assert item["expiry_estimated"] is True
+    assert item["category"] == "seafood"
 
 
 def test_foodkeeper_match_on_name_beats_off_tags(client, auth_headers, food_provider) -> None:
