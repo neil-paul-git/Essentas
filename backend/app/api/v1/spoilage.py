@@ -24,10 +24,12 @@ def estimate_spoilage(
     location: Location,
     added_on: date | None = None,
     barcode: Annotated[str | None, Query(pattern=BARCODE_PATTERN)] = None,
+    foodkeeper_id: int | None = None,
 ) -> SpoilageEstimateRead:
-    """Estimate when food stored in `location` since `added_on` (default today) goes off."""
+    """Estimate when food stored in `location` since `added_on` (default today) goes off.
+    Takes the same inputs as POST /items, so the app can show the date before saving."""
     result = spoilage_service.estimate_for(
-        session, name, location, added_on or date.today(), barcode
+        session, name, location, added_on or date.today(), barcode, foodkeeper_id
     )
     if result is None:
         raise NotFoundError("Matching food")

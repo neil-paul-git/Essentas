@@ -216,6 +216,21 @@ def test_endpoint_returns_estimate(client, auth_headers) -> None:
     assert body["matched_text"] == "Butter"
 
 
+def test_endpoint_uses_the_picked_food(client, auth_headers) -> None:
+    """Nutella is known, but FoodKeeper only says to use the package date: no estimate."""
+    response = client.get(
+        "/api/v1/spoilage/estimate",
+        params={"name": "Butter", "location": "pantry", "foodkeeper_id": 615},
+        headers=auth_headers(),
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["food"]["id"] == 615
+    assert body["note"] == "Package use-by date"
+    assert body["expires_on"] is None
+
+
 def test_endpoint_unknown_food_is_404(client, auth_headers) -> None:
     response = client.get(
         "/api/v1/spoilage/estimate",
