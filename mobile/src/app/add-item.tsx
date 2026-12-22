@@ -271,7 +271,11 @@ export default function AddItemScreen() {
   ];
 
   const onPickDate = (event: DateTimePickerEvent, date?: Date) => {
-    if (event.type === 'set' && date) setExpiry(date);
+    if (event.type !== 'set' || !date) return;
+    setExpiry(date);
+    // Close the iOS calendar once a day is tapped. Its month/year wheel can report a change
+    // too, but keeps the day number, so the calendar stays open while choosing a month.
+    if (date.getDate() !== (expiry ?? localToday()).getDate()) setShowIosPicker(false);
   };
 
   // Android shows the picker as a system dialog, opened imperatively. iOS has no dialog,
