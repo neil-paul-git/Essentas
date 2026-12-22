@@ -3,11 +3,12 @@ import DateTimePicker, {
   type DateTimePickerEvent,
 } from '@react-native-community/datetimepicker';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   ActivityIndicator,
   Alert,
   Keyboard,
+  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
@@ -110,6 +111,8 @@ export default function AddItemScreen() {
   const [showIosPicker, setShowIosPicker] = useState(false);
   const [usingSome, setUsingSome] = useState(false); // the "Used some" amount box is open
   const [used, setUsed] = useState('');
+  const scrollView = useRef<ComponentRef<typeof ScrollView>>(null);
+  const usedInput = useRef<ComponentRef<typeof TextInput>>(null);
   // Starts as 'loading' rather than being set in the effect, so there's no extra render.
   const [lookup, setLookup] = useState<ProductLookup | null>(barcode ? { kind: 'loading' } : null);
   const [saving, setSaving] = useState(false);
@@ -166,6 +169,19 @@ export default function AddItemScreen() {
       active = false;
     };
   }, [barcode]);
+
+  // The "Used some" amount is near the bottom, where the keyboard would cover it, so scroll
+  // down when the keyboard opens for it. On iOS that's "will show", so the form moves
+  // together with the keyboard; "did show" comes after it and made a second jump. Android
+  // has no "will show", but there the ScrollView shrinks, which calls its onLayout.
+  const showUsedInput = useCallback(() => {
+    if (usedInput.current?.isFocused()) scrollView.current?.scrollToEnd();
+  }, []);
+
+  useEffect(() => {
+    const subscription = Keyboard.addListener('keyboardWillShow', showUsedInput);
+    return () => subscription.remove();
+  }, [showUsedInput]);
 
   const changeName = (text: string) => {
     setName(text);
@@ -246,21 +262,29 @@ export default function AddItemScreen() {
 
   // "Used it all", "Threw it away" and "Delete" all remove the item for now. Recording
   // which one happened (for waste stats) needs a schema change; see docs/frontend-notes.md.
-  const confirmRemove = (action: string) => {
+  const confirmRemove = (action: string, message = 'It will be removed from your kitchen.') => {
     if (!original) return;
-    Alert.alert(`Remove ${original.name}?`, 'It will be removed from your kitchen.', [
+    Alert.alert(`Remove ${original.name}?`, message, [
       { text: 'Cancel', style: 'cancel' },
       { text: action, style: 'destructive', onPress: handleDelete },
     ]);
   };
 
-  // Subtracts from the quantity on the form; using all of it (or more) removes the item.
+  // Subtracts from the quantity on the form. Using all of it (or more) removes the item, but
+  // asks first: it may be a typo, such as 20 for 2.
   const handleUseSome = () => {
     const amount = parseAmount(used);
     if (!Number.isFinite(amount) || amount <= 0) return setError('Enter how much you used.');
     // Rounded so 0.3 - 0.1 doesn't leave 0.19999999999999998 behind.
     const left = Math.round((parseAmount(quantity) - amount) * 100) / 100;
-    if (left <= 0) return handleDelete();
+    if (left <= 0) {
+      const have = [quantity.trim(), unit.trim()].filter(Boolean).join(' ');
+      const message =
+        left < 0
+          ? `You entered ${used.trim()}, but only have ${have}. Removing it takes it out of your kitchen.`
+          : `That's all you have (${have}). It will be removed from your kitchen.`;
+      return confirmRemove('Used it all', message);
+    }
     void handleSave(left);
   };
 
@@ -331,236 +355,254 @@ export default function AddItemScreen() {
   }
 
   return (
-    <ScrollView
-      style={styles.scroll}
-      contentContainerStyle={contentStyle}
-      // Without this, the first tap on Save only closes the keyboard.
-      keyboardShouldPersistTaps="handled"
-      // Scrolling closes the keyboard. The iPhone number pad has no Done key to do it.
-      keyboardDismissMode="on-drag"
+    // Android doesn't shrink the screen for the keyboard, so this does. Not on iOS, where it
+    // misjudges the height inside a modal; the ScrollView handles it there.
+    <KeyboardAvoidingView
+      style={styles.grow}
+      behavior={Platform.OS === 'android' ? 'padding' : undefined}
     >
-      {header}
+      <ScrollView
+        ref={scrollView}
+        style={styles.scroll}
+        contentContainerStyle={contentStyle}
+        // Without this, the first tap on Save only closes the keyboard.
+        keyboardShouldPersistTaps="handled"
+        // Scrolling closes the keyboard. The iPhone number pad has no Done key to do it.
+        keyboardDismissMode="on-drag"
+        // Leaves room to scroll the last fields above the keyboard (iOS; Android: see above).
+        automaticallyAdjustKeyboardInsets
+        onLayout={showUsedInput}
+      >
+        {header}
 
-      {lookup?.kind === 'loading' && <Text style={styles.hint}>Looking up product…</Text>}
-      {lookup?.kind === 'found' && (
-        <View style={styles.matched}>
-          <Icon name="barcode" size={18} color={colors.accent} />
-          <Text style={styles.matchedText} numberOfLines={2}>
-            Scanned: {productLabel(lookup.product) || barcode}
-          </Text>
-        </View>
-      )}
-      {lookup?.kind === 'failed' && (
-        <Text style={[styles.hint, styles.caution]}>{lookup.message}</Text>
-      )}
+        {lookup?.kind === 'loading' && <Text style={styles.hint}>Looking up product…</Text>}
+        {lookup?.kind === 'found' && (
+          <View style={styles.matched}>
+            <Icon name="barcode" size={18} color={colors.accent} />
+            <Text style={styles.matchedText} numberOfLines={2}>
+              Scanned: {productLabel(lookup.product) || barcode}
+            </Text>
+          </View>
+        )}
+        {lookup?.kind === 'failed' && (
+          <Text style={[styles.hint, styles.caution]}>{lookup.message}</Text>
+        )}
 
-      <Text style={styles.label}>Name</Text>
-      <TextInput
-        style={styles.input}
-        placeholder="e.g. Greek yogurt"
-        placeholderTextColor={colors.textFaint}
-        value={name}
-        onChangeText={changeName}
-        editable={!saving}
-        // Not after a scan: the name is about to be filled in from the product, so the
-        // keyboard would only pop up and get in the way.
-        autoFocus={!editing && !barcode}
-        returnKeyType="done"
-        maxLength={200}
-      />
-      {picked ? (
-        <View style={styles.matched}>
-          <Text style={styles.matchedText} numberOfLines={2}>
-            Matched: {foodLabel(picked)}
-          </Text>
-          <Pressable
-            onPress={() => setPicked(null)}
-            disabled={saving}
-            accessibilityRole="button"
-            accessibilityLabel="Remove match"
-            hitSlop={8}
-          >
-            <Icon name="close" size={18} color={colors.accent} />
-          </Pressable>
-        </View>
-      ) : (
-        foods.map((food) => (
-          <Pressable
-            key={food.id}
-            onPress={() => pickFood(food)}
-            style={({ pressed }) => [styles.suggestion, pressed && styles.pressed]}
-            accessibilityRole="button"
-          >
-            <Text style={styles.suggestionName}>{food.name}</Text>
-            {/* A ternary, not &&: an empty-string subtitle would render bare text and crash. */}
-            {food.subtitle ? (
-              <Text style={styles.suggestionSubtitle} numberOfLines={1}>
-                {food.subtitle}
+        <Text style={styles.label}>Name</Text>
+        <TextInput
+          style={styles.input}
+          placeholder="e.g. Greek yogurt"
+          placeholderTextColor={colors.textFaint}
+          value={name}
+          onChangeText={changeName}
+          editable={!saving}
+          // Not after a scan: the name is about to be filled in from the product, so the
+          // keyboard would only pop up and get in the way.
+          autoFocus={!editing && !barcode}
+          returnKeyType="done"
+          maxLength={200}
+        />
+        {picked ? (
+          <View style={styles.matched}>
+            <Text style={styles.matchedText} numberOfLines={2}>
+              Matched: {foodLabel(picked)}
+            </Text>
+            <Pressable
+              onPress={() => setPicked(null)}
+              disabled={saving}
+              accessibilityRole="button"
+              accessibilityLabel="Remove match"
+              hitSlop={8}
+            >
+              <Icon name="close" size={18} color={colors.accent} />
+            </Pressable>
+          </View>
+        ) : (
+          foods.map((food) => (
+            <Pressable
+              key={food.id}
+              onPress={() => pickFood(food)}
+              style={({ pressed }) => [styles.suggestion, pressed && styles.pressed]}
+              accessibilityRole="button"
+            >
+              <Text style={styles.suggestionName}>{food.name}</Text>
+              {/* A ternary, not &&: an empty-string subtitle would render bare text and crash. */}
+              {food.subtitle ? (
+                <Text style={styles.suggestionSubtitle} numberOfLines={1}>
+                  {food.subtitle}
+                </Text>
+              ) : null}
+            </Pressable>
+          ))
+        )}
+
+        <Text style={styles.label}>Where is it?</Text>
+        <View style={styles.segments}>
+          {locations.map((loc) => (
+            <Pressable
+              key={loc}
+              onPress={() => pickLocation(loc)}
+              style={[styles.segment, loc === location && styles.segmentOn]}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: loc === location }}
+              disabled={saving}
+            >
+              <Text style={[styles.segmentText, loc === location && styles.segmentTextOn]}>
+                {loc}
               </Text>
-            ) : null}
-          </Pressable>
-        ))
-      )}
+            </Pressable>
+          ))}
+        </View>
 
-      <Text style={styles.label}>Where is it?</Text>
-      <View style={styles.segments}>
-        {locations.map((loc) => (
+        <View style={styles.row}>
+          <View style={styles.rowField}>
+            <Text style={styles.label}>Quantity</Text>
+            <TextInput
+              style={styles.input}
+              keyboardType="decimal-pad"
+              value={quantity}
+              onChangeText={setQuantity}
+              editable={!saving}
+            />
+          </View>
+          <View style={styles.rowField}>
+            <Text style={styles.label}>Unit (optional)</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="g, bag, L"
+              placeholderTextColor={colors.textFaint}
+              autoCapitalize="none"
+              value={unit}
+              onChangeText={setUnit}
+              editable={!saving}
+              maxLength={20}
+            />
+          </View>
+        </View>
+
+        <Text style={styles.label}>Expiry date (optional)</Text>
+        <View style={styles.row}>
           <Pressable
-            key={loc}
-            onPress={() => pickLocation(loc)}
-            style={[styles.segment, loc === location && styles.segmentOn]}
-            accessibilityRole="radio"
-            accessibilityState={{ selected: loc === location }}
+            onPress={openPicker}
             disabled={saving}
+            style={[styles.input, styles.dateField]}
+            accessibilityRole="button"
+            accessibilityLabel="Expiry date"
           >
-            <Text style={[styles.segmentText, loc === location && styles.segmentTextOn]}>
-              {loc}
+            <Text style={expiry ? styles.dateText : styles.datePlaceholder}>
+              {expiry
+                ? formatDate(expiry)
+                : estimate
+                  ? `Estimated: ${formatDate(estimate)}`
+                  : 'Pick a date'}
             </Text>
           </Pressable>
-        ))}
-      </View>
-
-      <View style={styles.row}>
-        <View style={styles.rowField}>
-          <Text style={styles.label}>Quantity</Text>
-          <TextInput
-            style={styles.input}
-            keyboardType="decimal-pad"
-            value={quantity}
-            onChangeText={setQuantity}
-            editable={!saving}
-          />
+          {expiry && (
+            <Pressable onPress={clearExpiry} disabled={saving} accessibilityRole="button" hitSlop={8}>
+              <Text style={styles.cancel}>Clear</Text>
+            </Pressable>
+          )}
         </View>
-        <View style={styles.rowField}>
-          <Text style={styles.label}>Unit (optional)</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="g, bag, L"
-            placeholderTextColor={colors.textFaint}
-            autoCapitalize="none"
-            value={unit}
-            onChangeText={setUnit}
-            editable={!saving}
-            maxLength={20}
+        {Platform.OS === 'ios' && showIosPicker && (
+          <DateTimePicker
+            value={expiry ?? localToday()}
+            mode="date"
+            display="inline"
+            onChange={onPickDate}
+            themeVariant={mode}
+            accentColor={colors.accent}
           />
-        </View>
-      </View>
+        )}
+        {!expiry && estimate && (
+          <Text style={styles.hint}>This is our estimate. Pick a date to set your own.</Text>
+        )}
+        {!expiry &&
+          !editing &&
+          (noMatch ? (
+            <Text style={[styles.hint, styles.caution]}>No match found. Adding a date is safer.</Text>
+          ) : (
+            <Text style={styles.hint}>Leave it blank and we&apos;ll estimate it for you.</Text>
+          ))}
 
-      <Text style={styles.label}>Expiry date (optional)</Text>
-      <View style={styles.row}>
-        <Pressable
-          onPress={openPicker}
-          disabled={saving}
-          style={[styles.input, styles.dateField]}
-          accessibilityRole="button"
-          accessibilityLabel="Expiry date"
-        >
-          <Text style={expiry ? styles.dateText : styles.datePlaceholder}>
-            {expiry
-              ? formatDate(expiry)
-              : estimate
-                ? `Estimated: ${formatDate(estimate)}`
-                : 'Pick a date'}
+        {error && (
+          <Text style={styles.error} accessibilityRole="alert">
+            {error}
           </Text>
+        )}
+
+        <Pressable
+          // Not onPress={handleSave}: onPress passes the press event as the first argument,
+          // which handleSave would take for a new quantity.
+          onPress={() => handleSave()}
+          disabled={saving}
+          style={({ pressed }) => [styles.button, (pressed || saving) && styles.pressed]}
+          accessibilityRole="button"
+        >
+          <Text style={styles.buttonText}>{saving ? 'Saving…' : 'Save'}</Text>
         </Pressable>
-        {expiry && (
-          <Pressable onPress={clearExpiry} disabled={saving} accessibilityRole="button" hitSlop={8}>
-            <Text style={styles.cancel}>Clear</Text>
+
+        {editing && (
+          <>
+            <Text style={styles.label}>Used or thrown away?</Text>
+            <View style={styles.segments}>
+              {removalActions.map((action) => (
+                <Pressable
+                  key={action.label}
+                  onPress={action.onPress}
+                  disabled={saving}
+                  style={[styles.segment, action.on && styles.segmentOn]}
+                  accessibilityRole="button"
+                >
+                  <Text style={[styles.actionText, action.on && styles.segmentTextOn]}>
+                    {action.label}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+            {usingSome && (
+              <View
+                style={styles.row}
+                // Only if the keyboard is already open; otherwise opening it does the scroll.
+                onLayout={() => {
+                  if (Keyboard.isVisible()) scrollView.current?.scrollToEnd();
+                }}
+              >
+                <TextInput
+                  ref={usedInput}
+                  style={[styles.input, styles.grow]}
+                  keyboardType="decimal-pad"
+                  placeholder={unit.trim() ? `Amount used (${unit.trim()})` : 'Amount used'}
+                  placeholderTextColor={colors.textFaint}
+                  value={used}
+                  onChangeText={setUsed}
+                  editable={!saving}
+                  autoFocus
+                />
+                <Pressable
+                  onPress={handleUseSome}
+                  disabled={saving}
+                  accessibilityRole="button"
+                  hitSlop={8}
+                >
+                  <Text style={styles.cancel}>Subtract</Text>
+                </Pressable>
+              </View>
+            )}
+          </>
+        )}
+
+        {editing && (
+          <Pressable
+            onPress={() => confirmRemove('Delete')}
+            disabled={saving}
+            style={({ pressed }) => [styles.deleteButton, (pressed || saving) && styles.pressed]}
+            accessibilityRole="button"
+          >
+            <Text style={styles.deleteText}>Delete</Text>
           </Pressable>
         )}
-      </View>
-      {Platform.OS === 'ios' && showIosPicker && (
-        <DateTimePicker
-          value={expiry ?? localToday()}
-          mode="date"
-          display="inline"
-          onChange={onPickDate}
-          themeVariant={mode}
-          accentColor={colors.accent}
-        />
-      )}
-      {!expiry && estimate && (
-        <Text style={styles.hint}>This is our estimate. Pick a date to set your own.</Text>
-      )}
-      {!expiry &&
-        !editing &&
-        (noMatch ? (
-          <Text style={[styles.hint, styles.caution]}>No match found. Adding a date is safer.</Text>
-        ) : (
-          <Text style={styles.hint}>Leave it blank and we&apos;ll estimate it for you.</Text>
-        ))}
-
-      {error && (
-        <Text style={styles.error} accessibilityRole="alert">
-          {error}
-        </Text>
-      )}
-
-      <Pressable
-        // Not onPress={handleSave}: onPress passes the press event as the first argument,
-        // which handleSave would take for a new quantity.
-        onPress={() => handleSave()}
-        disabled={saving}
-        style={({ pressed }) => [styles.button, (pressed || saving) && styles.pressed]}
-        accessibilityRole="button"
-      >
-        <Text style={styles.buttonText}>{saving ? 'Saving…' : 'Save'}</Text>
-      </Pressable>
-
-      {editing && (
-        <>
-          <Text style={styles.label}>Used or thrown away?</Text>
-          <View style={styles.segments}>
-            {removalActions.map((action) => (
-              <Pressable
-                key={action.label}
-                onPress={action.onPress}
-                disabled={saving}
-                style={[styles.segment, action.on && styles.segmentOn]}
-                accessibilityRole="button"
-              >
-                <Text style={[styles.actionText, action.on && styles.segmentTextOn]}>
-                  {action.label}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-          {usingSome && (
-            <View style={styles.row}>
-              <TextInput
-                style={[styles.input, styles.grow]}
-                keyboardType="decimal-pad"
-                placeholder={unit.trim() ? `Amount used (${unit.trim()})` : 'Amount used'}
-                placeholderTextColor={colors.textFaint}
-                value={used}
-                onChangeText={setUsed}
-                editable={!saving}
-                autoFocus
-              />
-              <Pressable
-                onPress={handleUseSome}
-                disabled={saving}
-                accessibilityRole="button"
-                hitSlop={8}
-              >
-                <Text style={styles.cancel}>Subtract</Text>
-              </Pressable>
-            </View>
-          )}
-        </>
-      )}
-
-      {editing && (
-        <Pressable
-          onPress={() => confirmRemove('Delete')}
-          disabled={saving}
-          style={({ pressed }) => [styles.deleteButton, (pressed || saving) && styles.pressed]}
-          accessibilityRole="button"
-        >
-          <Text style={styles.deleteText}>Delete</Text>
-        </Pressable>
-      )}
-    </ScrollView>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
