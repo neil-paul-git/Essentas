@@ -33,6 +33,7 @@ import {
 } from '@/api/client';
 import { Icon } from '@/components/Icon';
 import { localToday, parseLocalDate, toIsoDate } from '@/inventory/expiry';
+import { useExpiryEstimate } from '@/inventory/useExpiryEstimate';
 import { useFoodSuggestions } from '@/inventory/useFoodSuggestions';
 import { makeStyles, useTheme } from '@/theme/ThemeProvider';
 
@@ -103,11 +104,18 @@ export default function AddItemScreen() {
   // The FoodKeeper food picked from the suggestions. Typing in the name clears it, so a
   // pick can never describe a different name than the one saved.
   const [picked, setPicked] = useState<FoodSuggestion | null>(null);
-  const { foods, noMatch } = useFoodSuggestions(name, !picked);
+  const foods = useFoodSuggestions(name, !picked);
   const [location, setLocation] = useState<Location>('fridge');
   const [quantity, setQuantity] = useState('1');
   const [unit, setUnit] = useState('');
   const [expiry, setExpiry] = useState<Date | null>(null); // null = let the server estimate
+  // The date the item will get if the field is left blank. Asked for rather than guessed from
+  // the suggestions: a name without any can have an estimate ("canned chickpeas"), and a
+  // picked food may have no storage time for the chosen place.
+  const newEstimate = useExpiryEstimate(
+    { name, location, foodkeeperId: picked?.id, barcode },
+    !editing && !expiry,
+  );
   const [showIosPicker, setShowIosPicker] = useState(false);
   const [usingSome, setUsingSome] = useState(false); // the "Used some" amount box is open
   const [used, setUsed] = useState('');
@@ -518,8 +526,20 @@ export default function AddItemScreen() {
         )}
         {!expiry &&
           !editing &&
-          (noMatch ? (
-            <Text style={[styles.hint, styles.caution]}>No match found. Adding a date is safer.</Text>
+          (newEstimate.kind === 'loading' ? (
+            <Text style={styles.hint}>Estimating…</Text>
+          ) : newEstimate.kind === 'none' && foods.length > 0 ? (
+            // Often a half-typed word, so no warning yet.
+            <Text style={styles.hint}>Pick a match above to get an estimate, or add a date.</Text>
+          ) : newEstimate.kind === 'none' ? (
+            <Text style={[styles.hint, styles.caution]}>
+              We can&apos;t estimate this in the {location}. Check the package for a date.
+            </Text>
+          ) : newEstimate.kind === 'date' ? (
+            <Text style={styles.hint}>
+              Leave it blank and we&apos;ll use our estimate:{' '}
+              {formatDate(parseLocalDate(newEstimate.date))}.
+            </Text>
           ) : (
             <Text style={styles.hint}>Leave it blank and we&apos;ll estimate it for you.</Text>
           ))}

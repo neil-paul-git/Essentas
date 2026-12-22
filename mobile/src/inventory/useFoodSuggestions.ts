@@ -6,14 +6,11 @@ const DEBOUNCE_MS = 300; // wait for a pause in typing instead of a request per 
 const MIN_LENGTH = 2; // the server's minimum for q
 const LIMIT = 5;
 
-type Result = { query: string; foods: FoodSuggestion[] };
-
-// FoodKeeper suggestions for the text typed so far. noMatch is true only once the search
-// for exactly the current text has come back empty. Failures are logged and otherwise
+// FoodKeeper suggestions for the text typed so far. Failures are logged and otherwise
 // ignored: suggestions are a convenience, and the form works without them.
-export function useFoodSuggestions(text: string, enabled: boolean) {
+export function useFoodSuggestions(text: string, enabled: boolean): FoodSuggestion[] {
   const query = text.trim();
-  const [result, setResult] = useState<Result | null>(null);
+  const [result, setResult] = useState<FoodSuggestion[]>([]);
 
   useEffect(() => {
     if (!enabled || query.length < MIN_LENGTH) return;
@@ -22,7 +19,7 @@ export function useFoodSuggestions(text: string, enabled: boolean) {
     let active = true;
     const timer = setTimeout(() => {
       searchFoods(query, LIMIT)
-        .then((foods) => active && setResult({ query, foods }))
+        .then((foods) => active && setResult(foods))
         .catch((error: unknown) => console.warn('Food suggestions failed:', error));
     }, DEBOUNCE_MS);
     return () => {
@@ -31,10 +28,6 @@ export function useFoodSuggestions(text: string, enabled: boolean) {
     };
   }, [query, enabled]);
 
-  const searching = enabled && query.length >= MIN_LENGTH;
-  return {
-    // The previous results stay up while the next search runs, so the list doesn't flicker.
-    foods: searching && result ? result.foods : [],
-    noMatch: searching && result?.query === query && result.foods.length === 0,
-  };
+  // The previous results stay up while the next search runs, so the list doesn't flicker.
+  return enabled && query.length >= MIN_LENGTH ? result : [];
 }

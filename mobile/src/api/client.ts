@@ -269,6 +269,26 @@ export function searchFoods(q: string, limit: number): Promise<FoodSuggestion[]>
   return apiGet<FoodSuggestion[]>(`/foods?${params}`);
 }
 
+// From SpoilageEstimateRead in backend/app/schemas/spoilage.py (only the field we use).
+export type ExpiryEstimate = {
+  expires_on: string | null; // null: the food is known, but has no storage time for this place
+};
+
+export type EstimateInput = {
+  name: string;
+  location: Location;
+  foodkeeperId?: number; // the food picked from suggestions, if any
+  barcode?: string;
+};
+
+// The estimate createItem would fill in for the same input. 404: no FoodKeeper food matches.
+export function estimateExpiry(input: EstimateInput): Promise<ExpiryEstimate> {
+  const params = new URLSearchParams({ name: input.name, location: input.location });
+  if (input.foodkeeperId) params.set('foodkeeper_id', String(input.foodkeeperId));
+  if (input.barcode) params.set('barcode', input.barcode);
+  return apiGet<ExpiryEstimate>(`/spoilage/estimate?${params}`);
+}
+
 // Mirrors Allergen in backend/app/models/dietary_profile.py.
 export type Allergen =
   | 'gluten'
