@@ -20,6 +20,10 @@ export function Screen({ title, subtitle, children }: Props) {
     <ScrollView
       style={styles.scroll}
       contentContainerStyle={[styles.content, { paddingTop: insets.top + 16 }]}
+      // With the keyboard open, the first tap on a button or row works instead of only
+      // closing the keyboard. Scrolling closes it.
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
     >
       <View style={styles.header}>
         <Text style={styles.title}>{title}</Text>

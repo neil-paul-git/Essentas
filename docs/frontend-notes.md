@@ -27,7 +27,10 @@ should never push anyone to eat food that has gone off.
 
 ## Inventory page
 
-- Search bar, separate from the sort/filter control: `GET /api/v1/items?q=…`
+- Search bar (built), separate from the sort/filter control. Filters the loaded list on the
+  phone (`mobile/src/inventory/search.ts`): every typed word must start a word of the name,
+  product name or brand. `GET /api/v1/items?q=…` is there if lists get too long to load
+  whole. Category, place and expiry filters can work the same way.
 - Sort/filter control: `sort`, `location`, `expires_by` (combine freely, like a shop's
   product filters). "Use it soon" = `expires_by=<local tomorrow>&sort=expiring`,
   which already includes expired items.

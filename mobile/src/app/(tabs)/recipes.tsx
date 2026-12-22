@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { Keyboard, Pressable, Text, TextInput, View } from 'react-native';
 
 import type { RecipeMode } from '@/api/client';
 import { useAuth } from '@/auth/AuthProvider';
@@ -35,6 +35,7 @@ export default function RecipesScreen() {
   // cards says which request they came from.
   const suggest = () => {
     if (!userId) return;
+    Keyboard.dismiss(); // so it doesn't cover the new cards
     requestRecipes(userId, { mode, request: mood.trim() || undefined, servings });
   };
 
