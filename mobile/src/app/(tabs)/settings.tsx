@@ -1,5 +1,5 @@
 import Constants from 'expo-constants';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { ApiError, getHealth, getMe } from '@/api/client';
@@ -94,27 +94,40 @@ function ProfileCard() {
   );
 }
 
+// The status line for the backend check. Never rejects: a failure is a status too.
+async function apiStatus(): Promise<string> {
+  try {
+    const health = await getHealth();
+    return `API connected · v${health.version} (${health.environment})`;
+  } catch {
+    return 'API not reachable · tap to retry';
+  }
+}
+
 // Version line plus a small backend status check, like the "about" footer in many apps.
 function AppInfo() {
   const styles = useStyles();
   const [status, setStatus] = useState('Checking API…');
 
-  const check = useCallback(async () => {
-    setStatus('Checking API…');
-    try {
-      const health = await getHealth();
-      setStatus(`API connected · v${health.version} (${health.environment})`);
-    } catch {
-      setStatus('API not reachable · tap to retry');
-    }
+  // State is set only in the promise callback, never synchronously in the effect
+  // (react-hooks/set-state-in-effect); the initial state already says "Checking API…".
+  useEffect(() => {
+    let active = true;
+    apiStatus().then((next) => {
+      if (active) setStatus(next);
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
-  useEffect(() => {
-    check();
-  }, [check]);
+  const retry = () => {
+    setStatus('Checking API…');
+    apiStatus().then(setStatus);
+  };
 
   return (
-    <Pressable onPress={check} style={styles.info}>
+    <Pressable onPress={retry} style={styles.info}>
       <Text style={styles.infoText}>Essentas v{Constants.expoConfig?.version ?? '?'}</Text>
       <Text style={styles.infoText}>{status}</Text>
     </Pressable>
