@@ -1,7 +1,7 @@
 # Essentas
 
 Author: Neil Paul<br>
-Updated: 12/04/2026
+Updated: 12/22/2026
 
 Essentas is a mobile app for reducing food waste at home. You log what's in your fridge, freezer
 and pantry, the app estimates when each item is likely to spoil, and it suggests recipes built
@@ -28,15 +28,17 @@ and turns those items into meal ideas.
 - **Spoilage estimates:** when no expiry date is printed, the app estimates one from the USDA
   FoodKeeper storage guidelines. These are fixed rules, not AI guesses.
 - **"Use it soon" list:** items sorted by how soon they expire.
-- **Diets and allergies:** saved per user and checked against products.
-- **Recipes (planned):** an LLM suggests recipes from the current inventory, prioritising items
-  that are about to expire and respecting diets and allergies.
+- **Recipes:** an LLM suggests recipes from the current inventory, prioritising items that are
+  about to expire. The server works out what it may use, converts units and caps amounts at what
+  is on hand, so those rules don't depend on the LLM.
+- **Diets and allergies:** the API saves them per user and leaves out or flags items that don't fit
+  when suggesting recipes. The app has no screen for setting them yet.
 - **Photo input (planned):** take a photo of food, an expiry date or a receipt to add items
   without typing.
 
 ## Current status
 
-### Backend: feature-complete for the core inventory, deployed
+### Backend: inventory and recipes working, deployed
 
 - [x] Accounts and sign-in (Supabase Auth, verified by the API)
 - [x] Add, edit and remove food items
@@ -44,9 +46,10 @@ and turns those items into meal ideas.
 - [x] Spoilage estimates from USDA FoodKeeper, filled in automatically on new items
 - [x] "Use it soon" list sorted by expiry
 - [x] Diet and allergy profiles
+- [x] Recipe suggestions (LLM), with per-user and global daily limits
 - [x] Deployed to Google Cloud Run
 - [ ] Backup product source (USDA FoodData Central) for barcodes Open Food Facts doesn't know
-- [ ] Recipe suggestions (LLM)
+- [ ] Using up a cooked recipe's ingredients in one step
 - [ ] Photo recognition (LLM vision)
 
 ### Mobile app: in progress
@@ -56,9 +59,14 @@ and turns those items into meal ideas.
 - [x] Signed-in requests to the API (Settings shows the account the server sees)
 - [x] Forgot-password screen. It works in the app, but needs a custom email sender, which
       requires a domain, before Supabase can email a reset code instead of a link.
-- [ ] Inventory screens using real data (they show placeholder data for now)
-- [ ] Barcode scanning with the phone camera
-- [ ] Recipe and photo features, once the backend supports them
+- [x] Home and My Food show the real inventory, with expiry labels and search
+- [x] Add food by name, with suggestions and an estimated expiry date
+- [x] Barcode scanning with the phone camera
+- [x] Edit and delete items, or mark them as used or thrown away
+- [x] Recipe suggestions and a recipe screen, in US or metric units
+- [ ] "Cooked this": subtract a recipe's ingredients from the inventory
+- [ ] Diet and allergy settings
+- [ ] Photo input
 
 ## Tech stack
 
@@ -66,8 +74,8 @@ and turns those items into meal ideas.
 - **Backend:** Python, FastAPI, SQLModel, Alembic
 - **Database and auth:** PostgreSQL and Supabase Auth
 - **Hosting:** Google Cloud Run
-- **External data:** Open Food Facts, USDA FoodKeeper. Planned: USDA FoodData Central and Claude
-  Haiku for recipes and photos
+- **External data:** Open Food Facts, USDA FoodKeeper. Planned: USDA FoodData Central
+- **LLM:** Claude Haiku for recipes. Planned: photos
 
 The app only talks to the project's own API. Product lookups and LLM calls happen on the server,
 so no API keys ship in the app.

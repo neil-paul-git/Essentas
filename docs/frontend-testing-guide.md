@@ -1,6 +1,10 @@
 # Frontend testing guide
 
-How to run the Expo app against the local backend, on a real phone or on the PC.
+How to run the Expo app on a real phone or on the PC, against the local or the deployed backend.
+
+The deployed backend is the simplest: set `EXPO_PUBLIC_API_URL` to the Cloud Run service URL
+(see [deployment.md](deployment.md)) and skip the IP and firewall steps. Use the local backend
+to test backend changes that aren't deployed yet.
 
 ## Which IP to use
 
@@ -55,7 +59,8 @@ Often won't work. Campus networks usually block devices from talking to each oth
 - **`npx expo start --tunnel`:** loads the app over the internet, but only tunnels the
   app itself, not the backend on port 8000, so the API calls still fail without a
   second tunnel. Needs `@expo/ngrok` (a new dependency, so agree on it first).
-- **Deploy the backend:** once it's on Render or Cloud Run, any network works.
+- **Use the deployed backend:** the API calls then work on any network. The phone still has to
+  load the app from the PC, so combine it with `--tunnel` or a hotspot.
 
 ## On the PC
 

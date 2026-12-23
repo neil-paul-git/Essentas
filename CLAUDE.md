@@ -75,8 +75,10 @@ Mobile commands run from `mobile/`.
 - Mobile dev server: `npx expo start` (scan the QR code with Expo Go)
 - Add a mobile package: `npx expo install <package>` (picks the version matching the Expo SDK)
 - Mobile typecheck: `npx tsc --noEmit`
+- Mobile lint: `npm run lint`
 - Backend reachable from a phone: `uvicorn app.main:app --reload --host 0.0.0.0`
 - Deploy backend (from `backend/`): `gcloud run deploy essentas-api --source .` plus the flags in [docs/deployment.md](docs/deployment.md)
+- GitHub runs the backend lint, format check and tests, and the mobile typecheck and lint, on every push to `master` and every PR (`.github/workflows/checks.yml`)
 
 ## How to work with me (important)
 I'm new to Claude Code and want **small, reviewable steps**.
@@ -116,6 +118,8 @@ I'm new to Claude Code and want **small, reviewable steps**.
 - [x] Expo auth (Supabase sign-in/sign-up, token sent to the API, Settings shows `GET /me`); forgot-password screen built but blocked until custom SMTP (needs a domain) lets the Reset Password template send `{{ .Token }}`
 - [x] My Food loads real items (`GET /items`); expiry label rules in `mobile/src/inventory/expiry.ts`
 - [x] Add by name: form at `/add-item`, optional expiry date picker, FoodKeeper suggestions (`GET /foods`) that send `foodkeeper_id` (items remember the picked food; renaming clears it)
+- [x] Barcode scan: camera or typed code at `/scan`, then the add form with the product's name filled in
+- [x] Search in My Food, on the phone (`mobile/src/inventory/search.ts`); category/place/expiry filters still to do
 - [x] Edit and delete items (tap a row in My Food → `/add-item?id=`), plus "Used some" / "Used it all" / "Threw it away"
 - [x] Recipe suggestions (LLM): `POST /recipes/suggestions`; Recipes tab form + cards, results kept in `mobile/src/recipes/store.ts`, recipe screen at `/recipe?index=`; Home shows the top suggestion
 - [ ] "Cooked this": subtract a recipe's ingredients for x servings (see "Using up food" in docs/frontend-notes.md)

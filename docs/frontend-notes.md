@@ -1,7 +1,7 @@
 # Frontend notes
 
-Product decisions for the Expo app, recorded before the app exists so the backend can
-support them. Not a spec: details can change when the screens are built.
+Product decisions for the Expo app, some built and some planned. Not a spec: details can
+change when the screens are built.
 
 ## Expiry labels
 
@@ -108,22 +108,27 @@ Moving Milk to the pantry keeps a date the user set, with no warning. Plan:
    648 foods have fridge but no pantry data, and some (butter) are often kept out.
 3. Bug: re-matching a name-matched item after a move prefers foods with a storage time
    in the new place, so "Milk" in the pantry becomes canned evaporated milk (12 months);
-   29 foods do this. Fix by remembering the matched food (schema change: new column).
+   29 foods do this. Items added from a suggestion are safe (they keep their
+   `foodkeeper_id`); fix the rest by saving the matched food's id too.
 
-## Adding items (far future)
+## Adding items
 
-A single "+" button offering: barcode scan, search, photo, receipt scan.
+A single "+" button offering: add by name, barcode scan, receipt scan (planned).
 
-- Barcode: done on the backend (`GET /api/v1/products/{barcode}`).
-- Add by name (built: `/add-item`): a form with name, location, quantity and an
-  optional free-text unit. Planned: as you type, suggest FoodKeeper foods from
-  `GET /api/v1/foods?q=` (built: word-prefix search in `app.services.food_search`). The
-  picked food's `id` must be sent with the item (planned `foodkeeper_id`), because 99
-  FoodKeeper names are shared ("Cheese" has five entries) and re-matching by name picks
-  the wrong food for about a quarter of them. Names with no match are still allowed (leftovers, homemade food) but
-  get a "we can't estimate this, add a date" hint. FoodKeeper rather than Open Food Facts
-  text search: OFF lists packaged branded products (barcode scan covers those), misses
-  loose produce and leftovers, and its search rate limit is stricter than barcode reads.
+- Barcode (built: `/scan`): scans or takes a typed code, looks it up with
+  `GET /api/v1/products/{barcode}` and opens the add form with the name filled in.
+- Add by name (built: `/add-item`): a form with name, location, quantity, an optional
+  free-text unit and an optional expiry date. As you type, it suggests FoodKeeper foods from
+  `GET /api/v1/foods?q=` (word-prefix search in `app.services.food_search`). The picked
+  food's `id` is sent with the item (`foodkeeper_id`), because 99 FoodKeeper names are
+  shared ("Cheese" has five entries) and re-matching by name picks the wrong food for
+  about a quarter of them. FoodKeeper rather than Open Food Facts text search: OFF lists
+  packaged branded products (barcode scan covers those), misses loose produce and
+  leftovers, and its search rate limit is stricter than barcode reads.
+- Before saving, the form shows the date the item will get, from
+  `GET /api/v1/spoilage/estimate`. It isn't tied to the suggestions: "canned chickpeas" has
+  none but gets a date, while some known foods have no time for a place (Nutella: FoodKeeper
+  only says "Package use-by date"). Without a date it says to check the package.
 - Units stay free text. Possible extension: a dropdown next to the unit box to fill in
   common metric and imperial units (g, kg, mL, L, oz, lb, cups, pcs). No per-food units:
   there is no nutrient tracking, so amounts only need to make sense to the user.
