@@ -126,6 +126,32 @@ Why these flags:
   so a second instance would double the real limits. Also caps cost.
 - `--min-instances 0`: free when idle; the first request after a break waits a few seconds.
 
+### Database access
+
+The API is the only way to the data, so Supabase's public API roles (`anon`,
+`authenticated`) get nothing, even if the Data API is ever switched on:
+
+- **Row-level security (RLS) is on for every table, with no policies.** `migrations/env.py`
+  turns it on after each migration, in the same transaction, so a new migration needs no RLS
+  code. Supabase's "RLS enabled, no policy" notice is expected.
+- **Those roles have no rights on our tables**, including future ones. That was a one-time
+  migration (`revoke_data_api_access`).
+
+The API connects as `postgres`, which bypasses RLS. So RLS does not separate our users from
+each other: every query must still filter by `user_id`. Create tables with migrations, not in
+the dashboard, where RLS would stay off until the next migration.
+
+To check, run this in the SQL Editor. Every row should be `true, false`:
+
+```sql
+select relname, relrowsecurity as rls_on,
+       has_table_privilege('anon', oid, 'select,insert,update,delete')
+         or has_table_privilege('authenticated', oid, 'select,insert,update,delete')
+         as public_access
+from pg_class
+where relnamespace = 'public'::regnamespace and relkind = 'r';
+```
+
 ## 4. Check it
 
 - Browser: `<service-url>/api/v1/health`, then `<service-url>/api/v1/health/db`.

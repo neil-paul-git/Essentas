@@ -1,5 +1,6 @@
 """Migrations run against a throwaway SQLite file, never against Supabase."""
 
+from io import StringIO
 from pathlib import Path
 
 import pytest
@@ -44,3 +45,18 @@ def test_models_match_migrations(alembic_config: Config) -> None:
     """Fails if a model changed without a matching migration (same as `alembic check`)."""
     command.upgrade(alembic_config, "head")
     command.check(alembic_config)
+
+
+def test_every_migration_turns_on_row_level_security_on_postgres(alembic_config: Config) -> None:
+    """Offline mode writes the SQL for Postgres instead of running it, so this needs no
+    server. RLS must come after each migration's own changes, to cover its new tables."""
+    alembic_config.set_main_option("sqlalchemy.url", "postgresql+psycopg://u:p@db.invalid/x")
+    alembic_config.output_buffer = StringIO()
+
+    command.upgrade(alembic_config, "head", sql=True)
+
+    steps = alembic_config.output_buffer.getvalue().split("-- Running upgrade")[1:]
+    assert len(steps) == len(list(ScriptDirectory.from_config(alembic_config).walk_revisions()))
+    for step in steps:
+        assert "ENABLE ROW LEVEL SECURITY" in step
+        assert step.rfind("CREATE TABLE") < step.index("ENABLE ROW LEVEL SECURITY")

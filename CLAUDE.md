@@ -18,7 +18,9 @@ Read when relevant: [product and UI decisions](docs/frontend-notes.md),
 - Out of scope: remote push, payments, social features, web app, on-device ML, a paid Apple account.
 - The app talks only to our API, and no secrets ship in it. The one exception is Supabase Auth with
   the publishable key, which is safe only while the Supabase Data API stays disabled.
-- There is no row-level security: every query on user data must filter by the JWT's `user_id`.
+- Every query on user data must filter by the JWT's `user_id`. Row-level security is on (set by
+  `migrations/env.py` after each migration) but only blocks Supabase's Data API: our database
+  role bypasses it.
 - Layers: `api/` (thin routes) → `services/` → `repositories/`. External services sit behind
   interfaces in `providers/`.
 - Rate limits live in memory, so Cloud Run must stay at 1 instance.
