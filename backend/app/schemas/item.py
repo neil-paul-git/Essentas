@@ -1,9 +1,10 @@
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from enum import StrEnum
 from typing import Annotated, Any, Self
 from uuid import UUID
 
 from pydantic import (
+    AfterValidator,
     BaseModel,
     ConfigDict,
     Field,
@@ -25,6 +26,17 @@ Quantity = Annotated[float, Field(gt=0, le=100_000)]
 FoodKeeperId = Annotated[int, Field(ge=1)]
 
 
+def _not_in_the_future(value: date) -> date:
+    # One day of slack: the server runs in UTC, and it may already be tomorrow for the user.
+    if value > date.today() + timedelta(days=1):
+        raise ValueError("can't be in the future")
+    return value
+
+
+# Estimates add up to several years to this date, so one near year 9999 would overflow.
+AddedOn = Annotated[date, AfterValidator(_not_in_the_future)]
+
+
 class ItemCreate(BaseModel):
     # Reject unknown fields, so a typo like "expiry" fails loudly and a client can't
     # smuggle in fields such as user_id.
@@ -35,7 +47,7 @@ class ItemCreate(BaseModel):
     category: Category | None = None  # worked out from the name/product when omitted
     quantity: Quantity = 1
     unit: Unit | None = None
-    added_on: date = Field(default_factory=date.today)
+    added_on: AddedOn = Field(default_factory=date.today)
     expires_on: date | None = None
     barcode: Barcode | None = None
     foodkeeper_id: FoodKeeperId | None = None  # the food picked from GET /foods
@@ -57,7 +69,7 @@ class ItemUpdate(BaseModel):
     category: Category | None = None
     quantity: Quantity | None = None
     unit: Unit | None = None
-    added_on: date | None = None
+    added_on: AddedOn | None = None
     expires_on: date | None = None
     barcode: Barcode | None = None  # null unlinks the product
     # null unlinks the food. Changing the name without sending this also unlinks it.

@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Query
 
 from app.api.deps import SessionDep, get_current_user
 from app.models.item import Location
+from app.schemas.item import AddedOn
 from app.schemas.product import BARCODE_PATTERN
 from app.schemas.spoilage import FoodKeeperFood, SpoilageEstimateRead, StorageRange
 from app.services import spoilage as spoilage_service
@@ -22,7 +23,7 @@ def estimate_spoilage(
     session: SessionDep,
     name: Annotated[str, Query(min_length=1, max_length=200)],
     location: Location,
-    added_on: date | None = None,
+    added_on: AddedOn | None = None,
     barcode: Annotated[str | None, Query(pattern=BARCODE_PATTERN)] = None,
     foodkeeper_id: int | None = None,
 ) -> SpoilageEstimateRead:

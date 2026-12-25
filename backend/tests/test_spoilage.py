@@ -216,6 +216,17 @@ def test_endpoint_returns_estimate(client, auth_headers) -> None:
     assert body["matched_text"] == "Butter"
 
 
+def test_endpoint_rejects_future_added_on(client, auth_headers) -> None:
+    """Same rule as POST /items. A date this late used to overflow: a 500."""
+    response = client.get(
+        "/api/v1/spoilage/estimate",
+        params={"name": "Butter", "location": "freezer", "added_on": "9999-12-31"},
+        headers=auth_headers(),
+    )
+
+    assert response.status_code == 422
+
+
 def test_endpoint_uses_the_picked_food(client, auth_headers) -> None:
     """Nutella is known, but FoodKeeper only says to use the package date: no estimate."""
     response = client.get(

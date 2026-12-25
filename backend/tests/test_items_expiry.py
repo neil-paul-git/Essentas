@@ -237,3 +237,33 @@ def test_client_cannot_set_stored_since(client, auth_headers) -> None:
     )
 
     assert response.status_code == 422
+
+
+# --- added_on can't be in the future --------------------------------------------------
+
+# Without the limit, adding a storage time to the last one overflows: a 500.
+FUTURE = [(date.today() + timedelta(days=2)).isoformat(), "9999-12-31"]
+
+
+@pytest.mark.parametrize("added_on", FUTURE)
+def test_future_added_on_is_422(client, auth_headers, added_on) -> None:
+    headers = auth_headers()
+    created = _create(client, headers, **BUTTER)
+    url = f"/api/v1/items/{created['id']}"
+
+    posted = client.post("/api/v1/items", json={**BUTTER, "added_on": added_on}, headers=headers)
+    patched = client.patch(url, json={"added_on": added_on}, headers=headers)
+
+    assert posted.status_code == 422
+    assert patched.status_code == 422
+    assert "can't be in the future" in posted.json()["detail"][0]["msg"]
+    assert client.get("/api/v1/items", headers=headers).json() == [created]
+
+
+def test_added_on_may_be_tomorrow(client, auth_headers) -> None:
+    """It already is tomorrow for users east of the server, which runs in UTC."""
+    tomorrow = (date.today() + timedelta(days=1)).isoformat()
+
+    item = _create(client, auth_headers(), **{**BUTTER, "added_on": tomorrow})
+
+    assert item["added_on"] == tomorrow
