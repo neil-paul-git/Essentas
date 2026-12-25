@@ -36,10 +36,15 @@ class Settings(BaseSettings):
     anthropic_api_key: SecretStr | None = None
     llm_model: str = "claude-haiku-5-5"
     llm_timeout_seconds: float = 30.0
-    # Rolling 24-hour limits on recipe suggestions: per user, and across all users as a
-    # cost ceiling (sign-up is open, so one person could make many accounts).
+    # Recipe suggestions per UTC day: per user, and across all users as a cost ceiling
+    # (sign-up is open, so one person could make many accounts). 0 turns suggestions off.
     recipe_suggestions_per_day: int = 10
     recipe_suggestions_global_per_day: int = 200
+
+    # Per-user limits, so one account can't slow the API down for everyone or use up the
+    # shared Open Food Facts quota (15 reads/min). Cached barcodes don't count as lookups.
+    requests_per_minute: int = 120
+    product_lookups_per_minute: int = 5
 
     @field_validator("database_url")
     @classmethod

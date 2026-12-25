@@ -31,6 +31,7 @@ from app.schemas.recipe import (
 )
 from app.services.dietary_rules import DietCheck, Verdict, check_item
 from app.services.errors import InvalidInputError, ServiceUnavailableError
+from app.services.recipe_limits import RecipeLimits, take_slot
 from app.services.recipe_prompt import SYSTEM_PROMPT, PromptItem, build_prompt, item_ref
 from app.services.units import convert
 
@@ -52,19 +53,26 @@ class _Candidate:
 
 
 def suggest_recipes(
-    session: Session, llm: LLMProvider, user_id: UUID, req: RecipeRequest
+    session: Session, llm: LLMProvider, user_id: UUID, limits: RecipeLimits, req: RecipeRequest
 ) -> RecipeSuggestions:
     # EXPIRING sorts by the early end of the range, so the cap keeps the most urgent items.
     items = items_repo.list_for_user(session, user_id, ItemListParams(sort=ItemSort.EXPIRING))
     profile = profiles_repo.get(session, user_id)
     candidates = _usable(items, profile, req.today)[:MAX_PROMPT_ITEMS]
     if not candidates:
-        # Checked before the LLM call, so an empty kitchen costs nothing.
+        # Checked before taking a slot, so an empty kitchen doesn't use up the user's limit.
         raise InvalidInputError("No food to cook with: add some items first")
 
     by_ref = {item_ref(i): c for i, c in enumerate(candidates)}
     prompt_items = [_prompt_item(c, req.today) for c in candidates]
     prompt = build_prompt(prompt_items, profile, req.mode, req.request, req.servings, req.units)
+
+    # Taken before the call and never given back: a 503 counts too, so an app retrying
+    # through an outage can't run up a bill. The commit inside also returns the database
+    # connection to the pool. The LLM can take a minute, and 15 waiting requests holding
+    # one each would block the whole API. Detaching the items first keeps them readable.
+    session.expunge_all()
+    take_slot(session, user_id, limits)
     try:
         result = llm.generate(
             system=SYSTEM_PROMPT, prompt=prompt, output_type=LLMRecipeList, max_tokens=MAX_TOKENS

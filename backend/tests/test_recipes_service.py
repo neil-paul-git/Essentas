@@ -4,7 +4,8 @@ from datetime import date, timedelta
 from uuid import uuid4
 
 import pytest
-from sqlmodel import Session
+from sqlalchemy.pool import QueuePool
+from sqlmodel import Session, SQLModel, create_engine
 
 from app.models.dietary_profile import Allergen, DietaryProfile, DietaryRestriction
 from app.models.item import Category, Item, Location
@@ -12,10 +13,12 @@ from app.models.product import Product
 from app.providers.llm import LLMOutputError, LLMResult, LLMUnavailableError, LLMUsage
 from app.schemas.recipe import LLMRecipe, LLMRecipeList, RecipeMode, RecipeRequest
 from app.services.errors import InvalidInputError, ServiceUnavailableError
+from app.services.recipe_limits import RecipeLimits
 from app.services.recipes import MAX_PROMPT_ITEMS, suggest_recipes
 from app.services.units import UnitSystem
 
 TODAY = date(2026, 12, 20)
+LIMITS = RecipeLimits(per_user=100, overall=100)
 USER = uuid4()
 
 
@@ -55,7 +58,7 @@ def _add(session: Session, name: str, days: int | None = 5, **fields) -> Item:
 
 def _suggest(session, llm, mode=RecipeMode.COOK_NOW, servings=2, units=UnitSystem.US):
     req = RecipeRequest(mode=mode, servings=servings, today=TODAY, units=units)
-    return suggest_recipes(session, llm, USER, req)
+    return suggest_recipes(session, llm, USER, LIMITS, req)
 
 
 def test_empty_inventory_skips_the_llm(session: Session):
@@ -197,3 +200,26 @@ def test_measurement_system_sets_the_cup_and_the_prompt(session: Session, units,
     use = _suggest(session, llm, units=units).recipes[0].uses[0]
     assert use.amount_per_serving == pytest.approx(litres)
     assert f"Measurements: {'US' if units is UnitSystem.US else 'metric'}" in llm.prompts[0]
+
+
+def test_no_database_connection_is_held_during_the_llm_call(tmp_path):
+    """The LLM can take a minute. If waiting requests each held a connection, 15 of them
+    would block every other route."""
+    engine = create_engine(f"sqlite:///{(tmp_path / 'pool.db').as_posix()}", poolclass=QueuePool)
+    SQLModel.metadata.create_all(engine)
+    in_use = []
+
+    class SlowLLM(FakeLLM):
+        def generate(self, **kwargs):
+            in_use.append(engine.pool.checkedout())
+            return super().generate(**kwargs)
+
+    try:
+        with Session(engine) as session:
+            session.add(Product(barcode="123", found=True, source="test", name="Eggs"))
+            _add(session, "eggs", barcode="123")
+            result = _suggest(session, SlowLLM(_recipe("i1")))
+        assert in_use == [0]
+        assert result.recipes[0].uses[0].name == "eggs"  # items are still readable afterwards
+    finally:
+        engine.dispose()  # release the file so Windows can delete tmp_path

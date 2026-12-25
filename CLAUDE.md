@@ -23,7 +23,8 @@ Read when relevant: [product and UI decisions](docs/frontend-notes.md),
   role bypasses it.
 - Layers: `api/` (thin routes) → `services/` → `repositories/`. External services sit behind
   interfaces in `providers/`.
-- Rate limits live in memory, so Cloud Run must stay at 1 instance.
+- Per-minute rate limits live in memory, so Cloud Run must stay at 1 instance. Limits on paid
+  calls are counted in Postgres, because a restart clears memory.
 - Open Food Facts allows 15 product reads/min per IP: check the `products` table first, cache results.
 - LLM calls: no extended thinking, structured JSON output, capped `max_tokens`, per-user limits,
   token usage logged, only the inventory fields needed. Spoilage estimates use FoodKeeper rules,

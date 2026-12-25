@@ -12,12 +12,19 @@ from app.schemas.item import ItemCreate, ItemListParams, ItemUpdate
 from app.services import categories
 from app.services import products as products_service
 from app.services import spoilage as spoilage_service
-from app.services.errors import InvalidInputError, NotFoundError
+from app.services.errors import ConflictError, InvalidInputError, NotFoundError
+
+# Far more than a real kitchen holds. Stops one account from filling the database, and
+# bounds GET /items, which returns everything. Two adds at the same moment can go one
+# over, which is harmless.
+MAX_ITEMS_PER_USER = 1000
 
 
 def create_item(
     session: Session, provider: FoodDataProvider, user_id: UUID, data: ItemCreate
 ) -> Item:
+    if items_repo.count_for_user(session, user_id) >= MAX_ITEMS_PER_USER:
+        raise ConflictError(f"You already have {MAX_ITEMS_PER_USER} items. Remove some to add more")
     values = data.model_dump()
 
     if data.barcode is not None:

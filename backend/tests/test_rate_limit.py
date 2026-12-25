@@ -48,14 +48,6 @@ def test_keyed_reports_wait_until_oldest_call_leaves() -> None:
     assert limiter.try_acquire("a") is None
 
 
-def test_keyed_release_gives_a_slot_back() -> None:
-    limiter = KeyedRateLimiter(max_calls=1, period_seconds=60, clock=FakeClock())
-    limiter.try_acquire("a")
-    limiter.release("a")
-    assert limiter.try_acquire("a") is None
-    limiter.release("unknown")  # no-op, no error
-
-
 def test_keyed_forgets_idle_keys() -> None:
     clock = FakeClock()
     limiter = KeyedRateLimiter(max_calls=1, period_seconds=60, clock=clock)

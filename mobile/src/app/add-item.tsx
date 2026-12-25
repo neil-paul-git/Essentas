@@ -49,6 +49,14 @@ function requestErrorMessage(error: unknown, action = 'save'): string {
   if (error instanceof ApiError && error.status === 422) {
     return 'Some details look wrong. Check them and try again.';
   }
+  // 409: the kitchen is full. The server's detail says so.
+  if (error instanceof ApiError && error.status === 409 && error.detail) {
+    return `${error.detail}.`;
+  }
+  // 429: too many requests or new barcodes. Both limits are per minute.
+  if (error instanceof ApiError && error.status === 429) {
+    return `${error.detail ?? 'Too many requests'}. Try again in a minute.`;
+  }
   return `Couldn't ${action}. Check your connection and try again.`;
 }
 
@@ -71,7 +79,7 @@ function lookupFailedMessage(error: unknown): string {
   if (error instanceof ApiError && error.status === 404) {
     return "We don't know this product yet. Type its name.";
   }
-  if (error instanceof ApiError && error.status === 503) {
+  if (error instanceof ApiError && (error.status === 503 || error.status === 429)) {
     return 'The product database is busy. Type the name, or try again in a minute.';
   }
   return "Couldn't look up the product. Type its name instead.";

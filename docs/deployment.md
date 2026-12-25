@@ -121,9 +121,10 @@ way and add `SUPABASE_JWT_SECRET=<secret-name>:latest` to `--set-secrets`.
 Why these flags:
 - `--allow-unauthenticated`: turns off Google's IAM login in front of the service, which
   the phone can't do. Our own Supabase JWT check still protects every route but `/health`.
-- `--max-instances 1`: the Open Food Facts limiter and the recipe suggestion limits
-  (per user and global, `app/api/v1/recipes.py`) live in memory (`app/core/rate_limit.py`),
-  so a second instance would double the real limits. Also caps cost.
+- `--max-instances 1`: the Open Food Facts limiter and the per-minute limits per user live
+  in memory (`app/core/rate_limit.py`), so a second instance would double the real limits.
+  Also caps cost. The daily recipe limits are counted in Postgres (`recipe_usage`), because
+  an idle instance is stopped and would forget them.
 - `--min-instances 0`: free when idle; the first request after a break waits a few seconds.
 
 ### Database access

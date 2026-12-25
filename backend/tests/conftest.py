@@ -21,7 +21,9 @@ from sqlalchemy.pool import StaticPool  # noqa: E402
 from sqlmodel import Session, SQLModel, create_engine  # noqa: E402
 
 import app.models  # noqa: E402, F401  (registers tables for create_all)
+from app.api.deps import get_lookup_limiter, get_request_limiter  # noqa: E402
 from app.core.config import Settings  # noqa: E402
+from app.core.rate_limit import KeyedRateLimiter  # noqa: E402
 from app.db.session import get_session  # noqa: E402
 from app.main import create_app  # noqa: E402
 from app.providers.auth import SupabaseTokenVerifier, get_token_verifier  # noqa: E402
@@ -85,6 +87,10 @@ def client(session: Session, food_provider: FakeFoodDataProvider) -> Iterator[Te
     app.dependency_overrides[get_token_verifier] = lambda: SupabaseTokenVerifier(
         Settings(supabase_jwt_secret=TEST_JWT_SECRET)
     )
+    # Fresh per test: the real ones live as long as the process, so tests would share them.
+    request_limiter, lookup_limiter = KeyedRateLimiter(120, 60), KeyedRateLimiter(5, 60)
+    app.dependency_overrides[get_request_limiter] = lambda: request_limiter
+    app.dependency_overrides[get_lookup_limiter] = lambda: lookup_limiter
     with TestClient(app) as test_client:
         yield test_client
 

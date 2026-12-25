@@ -3,8 +3,10 @@
 from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Protocol
+from uuid import UUID
 
 from app.core.config import get_settings
+from app.core.rate_limit import KeyedRateLimiter
 
 
 @dataclass(frozen=True)
@@ -27,6 +29,14 @@ class FoodDataUnavailableError(Exception):
     """The provider couldn't answer: network error, timeout, rate limit or server error."""
 
 
+class LookupLimitError(FoodDataUnavailableError):
+    """This user made too many lookups; the provider wasn't asked."""
+
+    def __init__(self, retry_after_seconds: float) -> None:
+        super().__init__("Per-user product lookup limit reached")
+        self.retry_after_seconds = retry_after_seconds
+
+
 class FoodDataProvider(Protocol):
     source: str  # stored with each cached product, e.g. "open_food_facts"
 
@@ -34,6 +44,24 @@ class FoodDataProvider(Protocol):
         """Return the product, or None if the provider has no such barcode.
         Raise FoodDataUnavailableError if it can't answer right now."""
         ...
+
+
+class PerUserFoodDataProvider:
+    """Counts one user's lookups before passing them on, so nobody can use up the quota
+    everyone shares. Cached barcodes never get here, so they don't count."""
+
+    def __init__(
+        self, provider: FoodDataProvider, limiter: KeyedRateLimiter, user_id: UUID
+    ) -> None:
+        self.source = provider.source
+        self._provider = provider
+        self._limiter = limiter
+        self._user_id = user_id
+
+    def lookup(self, barcode: str) -> ProductData | None:
+        if (wait := self._limiter.try_acquire(self._user_id)) is not None:
+            raise LookupLimitError(wait)
+        return self._provider.lookup(barcode)
 
 
 @lru_cache

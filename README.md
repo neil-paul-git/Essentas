@@ -47,6 +47,8 @@ and turns those items into meal ideas.
 - [x] "Use it soon" list sorted by expiry
 - [x] Diet and allergy profiles
 - [x] Recipe suggestions (LLM), with per-user and global daily limits
+- [x] Abuse protection: request size cap, per-user rate limits, an item cap, and row-level
+      security on every table
 - [x] Deployed to Google Cloud Run
 - [ ] Backup product source (USDA FoodData Central) for barcodes Open Food Facts doesn't know
 - [ ] Using up a cooked recipe's ingredients in one step

@@ -5,11 +5,11 @@ from uuid import UUID, uuid4
 import pytest
 from sqlmodel import Session
 
-from app.api.v1.recipes import RecipeLimits, get_recipe_limits
-from app.core.rate_limit import KeyedRateLimiter
+from app.api.v1.recipes import get_recipe_limits
 from app.models.item import Item, Location
 from app.providers.llm import LLMResult, LLMUnavailableError, LLMUsage, get_llm_provider
 from app.schemas.recipe import LLMRecipe, LLMRecipeList
+from app.services.recipe_limits import RecipeLimits
 
 URL = "/api/v1/recipes/suggestions"
 BODY = {"mode": "cook_now", "servings": 2, "today": "2026-12-20"}
@@ -45,10 +45,9 @@ def llm(client) -> FakeLLM:
 
 @pytest.fixture
 def limits(client) -> RecipeLimits:
-    """Fresh, small limits per test (the real ones are cached for the whole process)."""
-    fresh = RecipeLimits(per_user=KeyedRateLimiter(2, 86400), overall=KeyedRateLimiter(3, 86400))
-    client.app.dependency_overrides[get_recipe_limits] = lambda: fresh
-    return fresh
+    small = RecipeLimits(per_user=2, overall=3)
+    client.app.dependency_overrides[get_recipe_limits] = lambda: small
+    return small
 
 
 def _add_eggs(session: Session, user_id: UUID) -> Item:
@@ -81,7 +80,7 @@ def test_bad_body_is_422_and_skips_the_llm(client, auth_headers, llm, limits) ->
 def test_empty_kitchen_is_422_and_free(client, session, auth_headers, llm, limits) -> None:
     user_id = uuid4()
     headers = auth_headers(user_id)
-    for _ in range(3):  # more than the limit of 2: refunded each time
+    for _ in range(3):  # more than the limit of 2: none of them count
         assert client.post(URL, json=BODY, headers=headers).status_code == 422
     assert llm.calls == 0
     _add_eggs(session, user_id)
@@ -101,9 +100,7 @@ def test_per_user_limit(client, session, auth_headers, llm, limits) -> None:
     assert client.post(URL, json=BODY, headers=auth_headers(bob)).status_code == 200
 
 
-def test_global_limit_does_not_use_up_a_user_slot(
-    client, session, auth_headers, llm, limits
-) -> None:
+def test_global_limit_blocks_everyone(client, session, auth_headers, llm, limits) -> None:
     users = [uuid4() for _ in range(4)]
     for user_id in users:
         _add_eggs(session, user_id)
@@ -112,7 +109,7 @@ def test_global_limit_does_not_use_up_a_user_slot(
     response = client.post(URL, json=BODY, headers=auth_headers(users[3]))
     assert response.status_code == 429
     assert "busy" in response.json()["detail"]
-    assert limits.per_user.try_acquire(users[3]) is None  # their slot was given back
+    assert llm.calls == 3
 
 
 def test_llm_outage_is_503_and_still_counts(client, session, auth_headers, llm, limits) -> None:

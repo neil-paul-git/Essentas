@@ -8,9 +8,14 @@ from sqlmodel import Session
 
 from app.core.time import as_utc, utcnow
 from app.models.product import Product
-from app.providers.food_data import FoodDataProvider, FoodDataUnavailableError, ProductData
+from app.providers.food_data import (
+    FoodDataProvider,
+    FoodDataUnavailableError,
+    LookupLimitError,
+    ProductData,
+)
 from app.repositories import products as products_repo
-from app.services.errors import NotFoundError, ServiceUnavailableError
+from app.services.errors import LimitReachedError, NotFoundError, ServiceUnavailableError
 
 logger = logging.getLogger(__name__)
 
@@ -25,7 +30,8 @@ def lookup_product(
     barcode: str,
     now: datetime | None = None,
 ) -> Product:
-    """Return the product for a barcode, or raise NotFoundError / ServiceUnavailableError."""
+    """Return the product for a barcode, or raise NotFoundError, LimitReachedError or
+    ServiceUnavailableError."""
     return _found_or_raise(get_or_fetch(session, provider, barcode, now))
 
 
@@ -37,8 +43,8 @@ def get_or_fetch(
 ) -> Product:
     """Return the products row for a barcode, fetching it if missing or stale.
 
-    The row may have found=False (a cached miss). Raises ServiceUnavailableError only
-    when the provider is down and we have nothing cached at all.
+    The row may have found=False (a cached miss). Raises ServiceUnavailableError (provider
+    down) or LimitReachedError (this user's limit) only when we have nothing cached at all.
     """
     now = now or utcnow()
     cached = products_repo.get(session, barcode)
@@ -48,11 +54,15 @@ def get_or_fetch(
 
     try:
         data = provider.lookup(barcode)
-    except FoodDataUnavailableError:
+    except FoodDataUnavailableError as exc:
         if cached is not None:
             # An old answer beats no answer while the provider is down or rate-limited.
             logger.info("Serving stale product %s: provider unavailable", barcode)
             return cached
+        if isinstance(exc, LookupLimitError):
+            raise LimitReachedError(
+                "Too many new barcodes at once", exc.retry_after_seconds
+            ) from None
         logger.warning("Product lookup failed for %s", barcode, exc_info=True)
         raise ServiceUnavailableError("Product lookup is temporarily unavailable") from None
 

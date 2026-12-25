@@ -65,14 +65,6 @@ class KeyedRateLimiter:
             calls.append(now)
             return None
 
-    def release(self, key: Hashable) -> None:
-        """Give back the last slot `key` took, for a request that turned out not to need
-        it (e.g. rejected before any paid work)."""
-        with self._lock:
-            calls = self._calls.get(key)
-            if calls:
-                calls.pop()
-
     def _sweep(self, now: float) -> None:
         # Drop keys with no recent calls, at most once per period, so users who stop
         # coming back don't keep an entry forever. O(keys), but rare.

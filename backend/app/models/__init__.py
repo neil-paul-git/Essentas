@@ -18,5 +18,6 @@ SQLModel.metadata.naming_convention = {
 from app.models.dietary_profile import DietaryProfile  # noqa: E402
 from app.models.item import Item, Location  # noqa: E402
 from app.models.product import Product  # noqa: E402
+from app.models.recipe_usage import RecipeUsage  # noqa: E402
 
-__all__ = ["DietaryProfile", "Item", "Location", "Product"]
+__all__ = ["DietaryProfile", "Item", "Location", "Product", "RecipeUsage"]

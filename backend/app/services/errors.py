@@ -10,5 +10,17 @@ class InvalidInputError(Exception):
     """The request is well-formed but can't be acted on. The API maps this to 422."""
 
 
+class ConflictError(Exception):
+    """Valid input that the current state doesn't allow, e.g. a full kitchen. Maps to 409."""
+
+
+class LimitReachedError(Exception):
+    """The caller (or everyone together) used up a limit. The API maps this to 429."""
+
+    def __init__(self, detail: str, retry_after_seconds: float) -> None:
+        super().__init__(detail)
+        self.retry_after_seconds = retry_after_seconds
+
+
 class ServiceUnavailableError(Exception):
     """An upstream service we depend on can't answer right now. The API maps this to 503."""
