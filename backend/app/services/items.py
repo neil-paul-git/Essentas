@@ -12,7 +12,13 @@ from app.schemas.item import ItemCreate, ItemListParams, ItemUpdate
 from app.services import categories
 from app.services import products as products_service
 from app.services import spoilage as spoilage_service
-from app.services.errors import ConflictError, InvalidInputError, NotFoundError
+from app.services.errors import (
+    ConflictError,
+    InvalidInputError,
+    LimitReachedError,
+    NotFoundError,
+    ServiceUnavailableError,
+)
 
 # Far more than a real kitchen holds. Stops one account from filling the database, and
 # bounds GET /items, which returns everything. Two adds at the same moment can go one
@@ -30,9 +36,17 @@ def create_item(
     if data.barcode is not None:
         # The foreign key needs a products row first. Usually a cache hit, because the
         # app looked the barcode up right after scanning it.
-        product = products_service.get_or_fetch(session, provider, data.barcode)
-        if values["name"] is None and product.found:
-            values["name"] = product.name
+        try:
+            product = products_service.get_or_fetch(session, provider, data.barcode)
+        except (ServiceUnavailableError, LimitReachedError):
+            if values["name"] is None:
+                raise  # nothing to call the item
+            # The user typed a name, so a failed lookup shouldn't cost them the item. Save
+            # it without the barcode, like one added by hand.
+            values["barcode"] = None
+        else:
+            if values["name"] is None and product.found:
+                values["name"] = product.name
 
     if values["name"] is None:
         raise InvalidInputError("name is required: the product has no name on record")

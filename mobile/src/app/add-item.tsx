@@ -53,7 +53,7 @@ function requestErrorMessage(error: unknown, action = 'save'): string {
   if (error instanceof ApiError && error.status === 409 && error.detail) {
     return `${error.detail}.`;
   }
-  // 429: too many requests or new barcodes. Both limits are per minute.
+  // 429: too many requests in a minute.
   if (error instanceof ApiError && error.status === 429) {
     return `${error.detail ?? 'Too many requests'}. Try again in a minute.`;
   }
@@ -249,8 +249,8 @@ export default function AddItemScreen() {
         ...(unit.trim() && { unit: unit.trim() }),
         ...(expiry && { expires_on: toIsoDate(expiry) }),
         ...(picked && { foodkeeper_id: picked.id }),
-        // Sent even when the lookup failed: the server then knows the code, and the
-        // product (already cached by the lookup) is never fetched twice.
+        // Sent even when the lookup failed: the server tries once more, and if that fails
+        // too, it saves the item without the barcode.
         ...(barcode && { barcode }),
       });
       // My Food reloads when it regains focus, so the new item shows up there.

@@ -93,9 +93,13 @@ def test_lookup_limit_is_per_user_and_skips_the_provider(
     blocked = client.get(f"/api/v1/products/{_barcode(5)}", headers=alice)
     assert blocked.status_code == 429
     assert "Retry-After" in blocked.headers
-    # Adding an item by barcode can't get around it.
-    body = {"name": "Jam", "location": "pantry", "barcode": _barcode(6)}
+    # Adding an item by barcode can't get around it. With a name it's saved without the
+    # barcode; without one there's nothing to save.
+    body = {"location": "pantry", "barcode": _barcode(6)}
     assert client.post(ITEMS, json=body, headers=alice).status_code == 429
+    saved = client.post(ITEMS, json={**body, "name": "Jam"}, headers=alice)
+    assert saved.status_code == 201
+    assert saved.json()["barcode"] is None
     assert len(food_provider.calls) == 5
 
     # Cached barcodes still work, and Bob has his own limit.

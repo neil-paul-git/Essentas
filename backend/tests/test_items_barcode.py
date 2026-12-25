@@ -2,6 +2,7 @@
 
 from sqlalchemy import text
 
+from app.models.product import Product
 from app.providers.food_data import ProductData
 
 BARCODE = "3017620422003"
@@ -81,12 +82,60 @@ def test_malformed_barcode_is_422(client, auth_headers, food_provider) -> None:
     assert food_provider.calls == []
 
 
-def test_provider_down_and_not_cached_is_503(client, auth_headers, food_provider) -> None:
+def test_provider_down_saves_a_named_item_without_the_barcode(
+    client, auth_headers, food_provider, session
+) -> None:
+    food_provider.unavailable = True
+    headers = auth_headers()
+
+    response = _post(client, headers, barcode=BARCODE, name="Greek yogurt", location="fridge")
+
+    assert response.status_code == 201, response.text
+    item = response.json()
+    assert item["name"] == "Greek yogurt"
+    assert item["barcode"] is None
+    assert item["product"] is None
+    # Treated like an item typed in by hand: still gets an estimate and a category.
+    assert item["expiry_estimated"] is True
+    assert item["category"] == "dairy_eggs"
+    # The failure isn't cached as "no such product", so the next scan asks again.
+    assert session.get(Product, BARCODE) is None
+
+
+def test_provider_down_without_a_name_is_503_and_saves_nothing(
+    client, auth_headers, food_provider
+) -> None:
+    food_provider.unavailable = True
+    headers = auth_headers()
+
+    assert _post(client, headers, barcode=BARCODE).status_code == 503
+    assert client.get("/api/v1/items", headers=headers).json() == []
+
+
+def test_provider_down_still_links_a_cached_product(client, auth_headers, food_provider) -> None:
+    food_provider.products[BARCODE] = NUTELLA
+    headers = auth_headers()
+    client.get(f"/api/v1/products/{BARCODE}", headers=headers)
     food_provider.unavailable = True
 
-    response = _post(client, auth_headers(), barcode=BARCODE, name="Jam")
+    item = _post(client, headers, barcode=BARCODE, name="Choc spread").json()
+
+    assert item["product"] == NUTELLA_SUMMARY
+
+
+def test_patch_with_provider_down_is_503_and_changes_nothing(
+    client, auth_headers, food_provider
+) -> None:
+    """Linking is the point of sending a barcode here, so it isn't dropped silently."""
+    headers = auth_headers()
+    item = _post(client, headers, name="Spread").json()
+    url = f"/api/v1/items/{item['id']}"
+    food_provider.unavailable = True
+
+    response = client.patch(url, json={"barcode": BARCODE, "name": "Jam"}, headers=headers)
 
     assert response.status_code == 503
+    assert client.get(url, headers=headers).json() == item
 
 
 def test_patch_links_and_unlinks_product(client, auth_headers, food_provider) -> None:

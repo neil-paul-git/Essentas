@@ -116,7 +116,10 @@ Moving Milk to the pantry keeps a date the user set, with no warning. Plan:
 A single "+" button offering: add by name, barcode scan, receipt scan (planned).
 
 - Barcode (built: `/scan`): scans or takes a typed code, looks it up with
-  `GET /api/v1/products/{barcode}` and opens the add form with the name filled in.
+  `GET /api/v1/products/{barcode}` and opens the add form with the name filled in. If the
+  lookup fails (Open Food Facts is down, or too many new barcodes in a minute), the user
+  types the name and the item is saved without the barcode, like one added by hand. It has
+  no product details (brand, allergens), and they aren't filled in later.
 - Add by name (built: `/add-item`): a form with name, location, quantity, an optional
   free-text unit and an optional expiry date. As you type, it suggests FoodKeeper foods from
   `GET /api/v1/foods?q=` (word-prefix search in `app.services.food_search`). The picked
