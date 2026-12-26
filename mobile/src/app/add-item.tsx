@@ -32,6 +32,7 @@ import {
   type Product,
 } from '@/api/client';
 import { Icon } from '@/components/Icon';
+import { parseAmount, roundAmount } from '@/inventory/amount';
 import { localToday, parseLocalDate, toIsoDate } from '@/inventory/expiry';
 import { useExpiryEstimate } from '@/inventory/useExpiryEstimate';
 import { useFoodSuggestions } from '@/inventory/useFoodSuggestions';
@@ -63,11 +64,6 @@ function requestErrorMessage(error: unknown, action = 'save'): string {
 function loadErrorMessage(error: unknown): string {
   if (error instanceof ApiError && error.status === 404) return 'This item no longer exists.';
   return requestErrorMessage(error, 'load this item');
-}
-
-// Accept "1,5" too: many keyboards outside the US type a decimal comma.
-function parseAmount(text: string): number {
-  return Number(text.replace(',', '.'));
 }
 
 type ProductLookup =
@@ -151,7 +147,7 @@ export default function AddItemScreen() {
             : null,
         );
         setLocation(item.location);
-        setQuantity(String(Math.round(item.quantity * 100) / 100));
+        setQuantity(String(roundAmount(item.quantity)));
         setUnit(item.unit ?? '');
         // Only a date the user set goes in the field; an estimate is shown as a hint.
         const ownDate = item.expiry_estimated ? null : item.expires_on;
@@ -292,7 +288,7 @@ export default function AddItemScreen() {
     const amount = parseAmount(used);
     if (!Number.isFinite(amount) || amount <= 0) return setError('Enter how much you used.');
     // Rounded so 0.3 - 0.1 doesn't leave 0.19999999999999998 behind.
-    const left = Math.round((parseAmount(quantity) - amount) * 100) / 100;
+    const left = roundAmount(parseAmount(quantity) - amount);
     if (left <= 0) {
       const have = [quantity.trim(), unit.trim()].filter(Boolean).join(' ');
       const message =

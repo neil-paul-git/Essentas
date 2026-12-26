@@ -17,6 +17,7 @@ const icons = {
   search: { ios: 'magnifyingglass', android: 'search' },
   edit: { ios: 'pencil', android: 'edit' },
   close: { ios: 'xmark', android: 'close' },
+  check: { ios: 'checkmark', android: 'check' },
   sparkles: { ios: 'sparkles', android: 'auto_awesome' },
   clock: { ios: 'clock', android: 'schedule' },
   chevron: { ios: 'chevron.right', android: 'chevron_right' },

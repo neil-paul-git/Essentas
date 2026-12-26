@@ -1,3 +1,4 @@
+from collections.abc import Collection
 from uuid import UUID
 
 from sqlalchemy import func, or_
@@ -64,6 +65,30 @@ def get_for_user(session: Session, user_id: UUID, item_id: UUID) -> Item | None:
     # is simply "not found".
     statement = select(Item).where(Item.id == item_id, Item.user_id == user_id)
     return session.exec(statement).first()
+
+
+def lock_for_user(session: Session, user_id: UUID, item_ids: Collection[UUID]) -> list[Item]:
+    """The caller's items among item_ids, locked until the transaction ends. Others are
+    simply missing from the result."""
+    statement = (
+        select(Item)
+        .where(Item.user_id == user_id, col(Item.id).in_(item_ids))
+        # Always in the same order, so two requests for the same items wait for each other
+        # instead of deadlocking. (SQLite, used in tests, has no FOR UPDATE and ignores it.)
+        .order_by(col(Item.id))
+        .with_for_update()
+        # Use the locked row's values even if the session already holds an older copy.
+        .execution_options(populate_existing=True)
+    )
+    return list(session.exec(statement))
+
+
+def save_and_delete(session: Session, changed: list[Item], removed: list[Item]) -> None:
+    """Save some items and delete others in one transaction: all of it, or none."""
+    session.add_all(changed)
+    for item in removed:
+        session.delete(item)
+    session.commit()
 
 
 def save(session: Session, item: Item) -> Item:

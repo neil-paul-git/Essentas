@@ -1,7 +1,7 @@
 # Essentas
 
 Author: Neil Paul<br>
-Updated: 12/22/2026
+Updated: 12/26/2026
 
 Essentas is a mobile app for reducing food waste at home. You log what's in your fridge, freezer
 and pantry, the app estimates when each item is likely to spoil, and it suggests recipes built
@@ -51,7 +51,7 @@ and turns those items into meal ideas.
       security on every table
 - [x] Deployed to Google Cloud Run
 - [ ] Backup product source (USDA FoodData Central) for barcodes Open Food Facts doesn't know
-- [ ] Using up a cooked recipe's ingredients in one step
+- [x] Using up a cooked recipe's ingredients in one step, all or nothing
 - [ ] Photo recognition (LLM vision)
 
 ### Mobile app: in progress
@@ -66,7 +66,8 @@ and turns those items into meal ideas.
 - [x] Barcode scanning with the phone camera
 - [x] Edit and delete items, or mark them as used or thrown away
 - [x] Recipe suggestions and a recipe screen, in US or metric units
-- [ ] "Cooked this": subtract a recipe's ingredients from the inventory
+- [x] "Cooked this": subtract a recipe's ingredients from the inventory, after checking the
+      amounts
 - [ ] Diet and allergy settings
 - [ ] Photo input
 

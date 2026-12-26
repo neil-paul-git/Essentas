@@ -97,6 +97,33 @@ class ItemUpdate(BaseModel):
         return self
 
 
+class ItemUse(BaseModel):
+    """How much of one item was used, in the item's own unit."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    item_id: UUID
+    amount: Quantity
+    # The item's updated_at when the app loaded it. If the item has changed since, nothing
+    # is subtracted, so repeating a request that did go through can't subtract twice.
+    updated_at: datetime
+
+
+class ConsumeRequest(BaseModel):
+    """POST /items/consume body: everything a cooked recipe used."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # A recipe uses at most 20 items (LLMRecipe.uses).
+    items: list[ItemUse] = Field(min_length=1, max_length=20)
+
+    @model_validator(mode="after")
+    def _each_item_once(self) -> Self:
+        if len({use.item_id for use in self.items}) != len(self.items):
+            raise ValueError("each item can only be listed once")
+        return self
+
+
 class ItemSort(StrEnum):
     NEWEST = "newest"  # most recently added first
     OLDEST = "oldest"

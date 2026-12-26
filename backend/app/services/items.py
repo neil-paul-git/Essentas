@@ -8,7 +8,7 @@ from app.models.item import Category, Item
 from app.providers.food_data import FoodDataProvider
 from app.repositories import items as items_repo
 from app.repositories import products as products_repo
-from app.schemas.item import ItemCreate, ItemListParams, ItemUpdate
+from app.schemas.item import ConsumeRequest, ItemCreate, ItemListParams, ItemUpdate
 from app.services import categories
 from app.services import products as products_service
 from app.services import spoilage as spoilage_service
@@ -24,6 +24,10 @@ from app.services.errors import (
 # bounds GET /items, which returns everything. Two adds at the same moment can go one
 # over, which is harmless.
 MAX_ITEMS_PER_USER = 1000
+
+# The app shows quantities with 2 decimals, so "all of it" can be off by a rounding step.
+QUANTITY_DECIMALS = 2
+ROUNDING_SLACK = 0.01
 
 
 def create_item(
@@ -187,3 +191,29 @@ def update_item(
 
 def delete_item(session: Session, user_id: UUID, item_id: UUID) -> None:
     items_repo.delete(session, get_item(session, user_id, item_id))
+
+
+def consume_items(session: Session, user_id: UUID, data: ConsumeRequest) -> None:
+    """Subtract what a cooked recipe used. An item that reaches 0 is removed. Every check
+    runs before the first change, so one bad entry means nothing is subtracted."""
+    items = items_repo.lock_for_user(session, user_id, [use.item_id for use in data.items])
+    uses = {use.item_id: use for use in data.items}
+    if len(items) < len(uses):
+        raise NotFoundError("Item")
+    if any(item.updated_at != uses[item.id].updated_at for item in items):
+        raise ConflictError("Your food changed since this was opened")
+    for item in items:
+        if uses[item.id].amount > item.quantity + ROUNDING_SLACK:
+            raise InvalidInputError(f"You only have {item.quantity:g} of {item.name}")
+
+    changed, removed = [], []
+    for item in items:
+        # Rounded so 0.3 - 0.1 doesn't leave 0.19999999999999998 behind.
+        left = round(item.quantity - uses[item.id].amount, QUANTITY_DECIMALS)
+        if left <= 0:
+            removed.append(item)
+            continue
+        item.quantity = left
+        item.updated_at = utcnow()
+        changed.append(item)
+    items_repo.save_and_delete(session, changed, removed)

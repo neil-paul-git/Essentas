@@ -4,7 +4,14 @@ from uuid import UUID
 from fastapi import APIRouter, Query, status
 
 from app.api.deps import CurrentUserDep, FoodDataProviderDep, SessionDep
-from app.schemas.item import ItemCount, ItemCreate, ItemListParams, ItemRead, ItemUpdate
+from app.schemas.item import (
+    ConsumeRequest,
+    ItemCount,
+    ItemCreate,
+    ItemListParams,
+    ItemRead,
+    ItemUpdate,
+)
 from app.services import items as items_service
 
 router = APIRouter(prefix="/items", tags=["items"])
@@ -34,6 +41,20 @@ def list_items(
 def count_items(user: CurrentUserDep, session: SessionDep) -> ItemCount:
     """How many items the caller has, for Home's "Other Items" tile."""
     return ItemCount(total=items_service.count_items(session, user.id))
+
+
+@router.post(
+    "/consume",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={
+        404: {"description": "An item doesn't exist (any more)"},
+        409: {"description": "An item changed since the app loaded it"},
+    },
+)
+def consume_items(data: ConsumeRequest, user: CurrentUserDep, session: SessionDep) -> None:
+    """Subtract everything a cooked recipe used, or nothing at all if any entry fails.
+    Send each item's updated_at as last loaded; after a 404 or 409, reload and ask again."""
+    items_service.consume_items(session, user.id, data)
 
 
 @router.get("/{item_id}", response_model=ItemRead)

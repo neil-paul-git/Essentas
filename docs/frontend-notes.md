@@ -56,21 +56,27 @@ amount from the quantity (`PATCH /items/{id}`, saved together with any other edi
 the form); "Used it all", "Threw it away" and "Delete" remove the item
 (`DELETE /items/{id}`), as does using the whole quantity. No backend change needed.
 
-**From a recipe (build right after LLM recipe suggestions, MVP item 6).** A "Cooked this"
-button with a servings picker works out how much of each inventory item the recipe used
-for x servings, then shows a **confirmation sheet** listing each proposed deduction,
-which the user can edit before applying. Never subtract silently.
-- The sheet is small and slides up from the bottom, with an ✕ (cancel) and a ✓ (confirm).
-- A **Servings cooked** field on the sheet scales every deduction live. It starts at the
-  recipe's servings and takes whole numbers for now.
-- When several items are the same food (two milks with different dates), use up the one that
-  expires first, then the next.
-- The recipe response must reference inventory items by `id` with an amount per serving
-  in the item's own unit, so plan for this when designing the recipe schema.
-- Units won't always match ("200 g" of spinach vs. "1 bag"); when they don't, the sheet
-  asks the user instead of guessing.
-- Needs a new batch endpoint (e.g. `POST /items/consume`) that applies every deduction in
-  one transaction, so a half-applied recipe can't happen.
+**From a recipe (built).** "Cooked this" on the recipe screen opens a sheet with the amounts
+filled in (`mobile/src/components/CookedSheet.tsx`). The user can change or clear each one.
+Never subtract silently: some amounts are the AI's estimates.
+- The sheet slides up from the bottom, with an ✕ (cancel) and a ✓ (confirm).
+- It loads the inventory when it opens, because the recipe may be hours old. Items that are
+  gone are shown but not subtracted.
+- Amounts the AI estimated ("1 cup" of spinach kept in bags) are filled in and marked "≈". If
+  the item's unit was changed since, the amount is left blank and the user is asked.
+- Within 2% of what's on hand counts as all of it, so no 0.01 lb is left behind.
+- `POST /items/consume` applies everything in one transaction. Each entry carries the item's
+  `updated_at`; if the item changed since, the server subtracts nothing (409). This is what
+  stops a retry after a timeout from subtracting twice, without a table of request keys.
+- After a try with no answer, or once a recipe is cooked, the button asks before opening again.
+  That is remembered with the recipes, so only until the app restarts.
+
+Left for later:
+- A **Servings cooked** field that scales every amount. It belongs with recipe scaling: an
+  amount that was cut to what's on hand can't be scaled correctly without the uncut one.
+- Several batches of one food (two milks): use up the one that expires first, then the next.
+  For now the amount comes from the item the recipe picked. The endpoint already takes a list
+  of items, so only the recipe response and the sheet need to change.
 
 **Later idea (post-MVP, needs a schema change):** record *why* food left the inventory
 (eaten vs. thrown away) as events, to show "food saved vs. wasted" stats.

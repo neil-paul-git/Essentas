@@ -15,10 +15,15 @@ export type SuggestError =
   | { kind: 'no_food' } // 422: nothing usable in the inventory
   | { kind: 'failed'; message: string };
 
+// 'cooked': its ingredients were subtracted. 'unsure': the request got no answer, so they
+// may have been.
+export type CookStatus = 'cooked' | 'unsure';
+
 export type RecipesState = {
   userId: string | null; // whose results these are, so a new sign-in doesn't see them
   recipes: RecipeSuggestion[] | null; // null until the first success
   resultsFor: RecipeAsk | null; // the request that produced `recipes`, shown above them
+  cookStatus: ReadonlyMap<RecipeSuggestion, CookStatus>; // no entry: not cooked yet
   loading: boolean;
   error: SuggestError | null;
 };
@@ -27,6 +32,7 @@ const EMPTY: RecipesState = {
   userId: null,
   recipes: null,
   resultsFor: null,
+  cookStatus: new Map(),
   loading: false,
   error: null,
 };
@@ -64,11 +70,24 @@ export async function requestRecipes(userId: string, request: RecipeAsk) {
       units: getUnitSystem(),
     });
     // Recipes and their request change together, so a failed retry keeps both.
-    if (id === requestId) setState({ ...state, recipes, resultsFor: request, loading: false });
+    if (id === requestId) {
+      setState({
+        ...state,
+        recipes,
+        resultsFor: request,
+        cookStatus: new Map(),
+        loading: false,
+      });
+    }
   } catch (error) {
     console.warn('Recipe suggestions failed:', error);
     if (id === requestId) setState({ ...state, loading: false, error: toSuggestError(error) });
   }
+}
+
+// Kept here, not on the recipe screen, so reopening a recipe can't subtract it twice unasked.
+export function setCookStatus(recipe: RecipeSuggestion, status: CookStatus) {
+  setState({ ...state, cookStatus: new Map(state.cookStatus).set(recipe, status) });
 }
 
 function toSuggestError(error: unknown): SuggestError {

@@ -1,9 +1,11 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Alert, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Allergen, RecipeItemUse } from '@/api/client';
 import { useAuth } from '@/auth/AuthProvider';
+import { CookedSheet } from '@/components/CookedSheet';
 import { Icon } from '@/components/Icon';
 import { expiryLabel, expiryStatus } from '@/inventory/expiry';
 import { formatAmount, sameUnit } from '@/recipes/format';
@@ -54,9 +56,29 @@ export default function RecipeScreen() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { index } = useLocalSearchParams<{ index: string }>();
-  const { recipes } = useRecipes(useAuth().session?.user.id);
+  const { recipes, cookStatus } = useRecipes(useAuth().session?.user.id);
   const recipe = recipes?.[Number(index)];
   const traces = recipe?.uses.filter((use) => use.may_contain.length > 0) ?? [];
+  const cooked = recipe && cookStatus.get(recipe);
+  // opened gives the sheet a new key each time, so it always starts from fresh amounts.
+  const [sheet, setSheet] = useState({ visible: false, opened: 0 });
+  const openSheet = () => setSheet({ visible: true, opened: sheet.opened + 1 });
+
+  const handleCooked = () => {
+    if (!cooked) return openSheet();
+    // Its ingredients were (or may have been) subtracted already.
+    const [title, message] =
+      cooked === 'cooked'
+        ? ['Cooked it again?', 'You already subtracted these ingredients once.']
+        : [
+            'Check your food first',
+            'The last try may have gone through. If your food already went down, don’t subtract it again.',
+          ];
+    Alert.alert(title, message, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Continue', onPress: openSheet },
+    ]);
+  };
 
   return (
     <ScrollView
@@ -135,6 +157,26 @@ export default function RecipeScreen() {
             </View>
           ))}
 
+          <Pressable
+            onPress={handleCooked}
+            style={({ pressed }) => [
+              styles.button,
+              cooked === 'cooked' && styles.buttonDone,
+              pressed && styles.pressed,
+            ]}
+            accessibilityRole="button"
+          >
+            <Text style={[styles.buttonText, cooked === 'cooked' && styles.buttonTextDone]}>
+              {cooked === 'cooked' ? 'Cooked ✓' : 'Cooked this'}
+            </Text>
+          </Pressable>
+          <CookedSheet
+            key={sheet.opened}
+            recipe={recipe}
+            visible={sheet.visible}
+            onClose={() => setSheet({ ...sheet, visible: false })}
+          />
+
           <Text style={styles.footer}>
             Written by AI. Check your food before using it and cook it through.
           </Text>
@@ -176,5 +218,18 @@ const useStyles = makeStyles((t) => ({
   step: { flexDirection: 'row', gap: t.spacing.md, paddingVertical: t.spacing.xs },
   stepNumber: { color: t.colors.accent, fontSize: 16, fontWeight: '700', minWidth: 18 },
   grow: { flex: 1 },
+  button: {
+    backgroundColor: t.colors.accent,
+    borderRadius: t.radius.md,
+    borderWidth: 1,
+    borderColor: t.colors.accent,
+    paddingVertical: 15,
+    alignItems: 'center',
+    marginTop: t.spacing.xl,
+  },
+  buttonDone: { backgroundColor: t.colors.accentSoft },
+  buttonText: { color: t.colors.onAccent, fontSize: 16, fontWeight: '700' },
+  buttonTextDone: { color: t.colors.accent },
+  pressed: { opacity: 0.8 },
   footer: { color: t.colors.textFaint, fontSize: 12, marginTop: t.spacing.xl },
 }));

@@ -236,6 +236,20 @@ export function deleteItem(id: string): Promise<void> {
   return changesInventory(apiDelete(`/items/${encodeURIComponent(id)}`));
 }
 
+// Mirrors ItemUse in backend/app/schemas/item.py. updated_at is the item's own, passed back
+// untouched: if the item changed since it was loaded, the server subtracts nothing.
+export type ItemUse = {
+  item_id: string;
+  amount: number; // in the item's own unit
+  updated_at: string;
+};
+
+// Subtracts everything a cooked recipe used, or nothing at all if it fails. An item that
+// reaches 0 is removed. Errors: 404 = an item is gone, 409 = an item changed.
+export function consumeItems(items: ItemUse[]): Promise<void> {
+  return changesInventory(apiPost<void>('/items/consume', { items }));
+}
+
 // Mirrors ProductRead in backend/app/schemas/product.py.
 export type Product = {
   barcode: string;
