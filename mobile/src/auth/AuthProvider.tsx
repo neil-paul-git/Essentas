@@ -3,14 +3,19 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 
 import { supabase } from '@/lib/supabase';
 
+export type SignUpResult =
+  | { kind: 'signed_in' } // the guards show the tabs
+  | { kind: 'confirm_email' } // the account needs the link in the email first
+  | { kind: 'error'; message: string };
+
 type AuthContextValue = {
   session: Session | null;
   // True until the saved session has been read from SecureStore on startup.
   isLoading: boolean;
   // Resolves to a message to show the user, or null on success.
   signIn: (email: string, password: string) => Promise<string | null>;
-  // Same contract. "Confirm email" is off in Supabase, so success also signs the user in.
-  signUp: (email: string, password: string) => Promise<string | null>;
+  // Works with Supabase's "Confirm email" setting on or off.
+  signUp: (email: string, password: string) => Promise<SignUpResult>;
   signOut: () => Promise<void>;
   // Emails a 6-digit recovery code (template in Supabase: Auth -> Emails -> Reset Password).
   // Succeeds for unknown emails too, so the app can't be used to check who has an account.
@@ -52,12 +57,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  async function signUp(email: string, password: string): Promise<string | null> {
+  async function signUp(email: string, password: string): Promise<SignUpResult> {
     try {
-      const { error } = await supabase.auth.signUp({ email, password });
-      return error ? friendlyMessage(error) : null;
+      const { data, error } = await supabase.auth.signUp({ email, password });
+      if (error) return { kind: 'error', message: friendlyMessage(error) };
+      // No error but no session either means "Confirm email" is on.
+      return { kind: data.session ? 'signed_in' : 'confirm_email' };
     } catch {
-      return 'Something went wrong. Please try again.';
+      return { kind: 'error', message: 'Something went wrong. Please try again.' };
     }
   }
 
@@ -138,6 +145,8 @@ function friendlyMessage(error: AuthError): string {
   switch (error.code) {
     case 'invalid_credentials':
       return 'Incorrect email or password.';
+    case 'email_not_confirmed':
+      return 'Confirm your email first: tap the link we sent you, then log in.';
     case 'user_already_exists':
     case 'email_exists':
       return 'An account with this email already exists. Try logging in.';

@@ -17,7 +17,8 @@ import { PasswordChecklist } from '@/components/PasswordChecklist';
 import { makeStyles, useTheme } from '@/theme/ThemeProvider';
 
 // Create an account with email and password. Like login, success doesn't navigate: Supabase
-// returns a session (email confirmation is off), and the guards in app/_layout.tsx show the tabs.
+// returns a session and the guards in app/_layout.tsx show the tabs. If Supabase wants the
+// email confirmed first there's no session yet, so this says to check the inbox.
 export default function SignUpScreen() {
   const styles = useStyles();
   const { colors } = useTheme();
@@ -27,6 +28,7 @@ export default function SignUpScreen() {
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [confirmSent, setConfirmSent] = useState(false);
 
   async function handleSignUp() {
     // Checked in order, so the user sees the first thing to fix.
@@ -37,17 +39,41 @@ export default function SignUpScreen() {
 
     setError(null);
     setSubmitting(true);
-    const message = await signUp(email.trim(), password);
-    if (message) {
-      setError(message);
-      setSubmitting(false);
-    }
+    const result = await signUp(email.trim(), password);
+    if (result.kind === 'signed_in') return; // this screen is about to go away
+    if (result.kind === 'error') setError(result.message);
+    else setConfirmSent(true);
+    setSubmitting(false);
   }
 
   // Reached from the login screen, so Back normally returns there.
   function goToLogin() {
     if (router.canGoBack()) router.back();
     else router.replace('/');
+  }
+
+  if (confirmSent) {
+    return (
+      <ScrollView style={styles.flex} contentContainerStyle={styles.container}>
+        <View style={styles.brand}>
+          <Text style={styles.title}>Check your email</Text>
+          <Text style={styles.tagline}>
+            We sent a link to {email.trim()}. Tap it to confirm your account, then log in.
+          </Text>
+          {/* Supabase doesn't report a taken email here, so nobody can test who has an account. */}
+          <Text style={styles.hint}>
+            Nothing there? Check your spam folder. If you already have an account, just log in.
+          </Text>
+        </View>
+        <Pressable
+          style={({ pressed }) => [styles.button, pressed && styles.pressed]}
+          onPress={goToLogin}
+          accessibilityRole="button"
+        >
+          <Text style={styles.buttonText}>Go to log in</Text>
+        </Pressable>
+      </ScrollView>
+    );
   }
 
   return (
@@ -143,6 +169,7 @@ const useStyles = makeStyles((t) => ({
   brand: { gap: t.spacing.sm },
   title: { color: t.colors.text, fontSize: 32, fontWeight: '800', letterSpacing: -1 },
   tagline: { color: t.colors.textMuted, fontSize: 16 },
+  hint: { color: t.colors.textMuted, fontSize: 14 },
   form: { gap: t.spacing.md },
   input: {
     backgroundColor: t.colors.surface,
