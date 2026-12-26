@@ -15,9 +15,21 @@ from pydantic import (
 
 from app.models.item import Category, Location
 from app.schemas.product import BARCODE_PATTERN
+from app.schemas.text import NoNullCharacter
 
-Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
-Unit = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20)]
+Name = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=200),
+    NoNullCharacter,
+]
+Unit = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=20),
+    NoNullCharacter,
+]
+SearchText = Annotated[
+    str, StringConstraints(strip_whitespace=True, max_length=100), NoNullCharacter
+]
 Barcode = Annotated[str, StringConstraints(pattern=BARCODE_PATTERN)]
 # float, not Decimal: Pydantic serializes Decimal as a JSON *string* ("1.5"), which is
 # awkward for the mobile app, and kitchen quantities don't need exact decimal maths.
@@ -100,7 +112,7 @@ class ItemListParams(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     # Words to find in the item's name or its product's name/brand; every word must match.
-    q: Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)] | None = None
+    q: SearchText | None = None
     location: Location | None = None
     # Repeat to match any of several: ?category=fruit&category=vegetables
     category: list[Category] | None = None

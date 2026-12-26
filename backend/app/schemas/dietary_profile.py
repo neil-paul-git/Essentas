@@ -11,10 +11,11 @@ from pydantic import (
 )
 
 from app.models.dietary_profile import Allergen, DietaryRestriction, PreferredDiet
+from app.schemas.text import NoNullCharacter
 
 # Far more than any real profile needs; only stops absurdly large bodies.
 _MAX_LIST = 20
-Dislikes = Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)]
+Dislikes = Annotated[str, StringConstraints(strip_whitespace=True, max_length=300), NoNullCharacter]
 
 # Restrictions that can't both hold: carnivore means animal products only.
 _CONFLICTS = [
