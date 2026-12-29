@@ -9,19 +9,32 @@ import {
   View,
 } from 'react-native';
 
-import { ApiError, consumeItems, listItems, type RecipeSuggestion } from '@/api/client';
+import { ApiError, consumeItems, type RecipeSuggestion, type UnitSystem } from '@/api/client';
 import { BottomSheet } from '@/components/BottomSheet';
 import { Icon } from '@/components/Icon';
-import { collectUses, cookedRows, usesItUp, type CookedRow } from '@/recipes/cooked';
+import {
+  amountToUse,
+  checkRecipe,
+  collectUses,
+  cookedRows,
+  needsMore,
+  usesItUp,
+  type CookedRow,
+} from '@/recipes/cooked';
 import { formatAmount } from '@/recipes/format';
 import { setCookStatus } from '@/recipes/store';
 import { makeStyles, useTheme } from '@/theme/ThemeProvider';
 
-type Props = { recipe: RecipeSuggestion; visible: boolean; onClose: () => void };
+type Props = {
+  recipe: RecipeSuggestion;
+  units: UnitSystem; // the system the recipe was written in
+  visible: boolean;
+  onClose: () => void;
+};
 
 // Confirms what a cooked recipe used before subtracting it. Nothing is subtracted silently:
 // the amounts are filled in, some are the AI's estimates, and each can be changed or cleared.
-export function CookedSheet({ recipe, visible, onClose }: Props) {
+export function CookedSheet({ recipe, units, visible, onClose }: Props) {
   const [saving, setSaving] = useState(false);
   // Closing mid-request would hide whether it worked.
   const close = () => {
@@ -31,6 +44,7 @@ export function CookedSheet({ recipe, visible, onClose }: Props) {
     <BottomSheet visible={visible} onClose={close}>
       <CookedForm
         recipe={recipe}
+        units={units}
         saving={saving}
         setSaving={setSaving}
         onCancel={close}
@@ -42,28 +56,29 @@ export function CookedSheet({ recipe, visible, onClose }: Props) {
 
 type FormProps = {
   recipe: RecipeSuggestion;
+  units: UnitSystem;
   saving: boolean;
   setSaving: (saving: boolean) => void;
   onCancel: () => void;
   onDone: () => void;
 };
 
-function CookedForm({ recipe, saving, setSaving, onCancel, onDone }: FormProps) {
+function CookedForm({ recipe, units, saving, setSaving, onCancel, onDone }: FormProps) {
   const styles = useStyles();
   const { colors } = useTheme();
   const [rows, setRows] = useState<CookedRow[] | null>(null); // null while loading
   const [loadFailed, setLoadFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Each change loads the inventory again. blank: leave every amount empty.
+  // Each change checks the kitchen again. blank: leave every amount empty.
   const [request, setRequest] = useState({ blank: false });
   // The last try got no answer, so it may have gone through.
   const [unsure, setUnsure] = useState(false);
 
   useEffect(() => {
     let active = true;
-    listItems()
-      .then((items) => {
-        if (active) setRows(cookedRows(recipe, items, request));
+    checkRecipe(recipe, units)
+      .then((checks) => {
+        if (active) setRows(cookedRows(recipe, checks, request));
       })
       .catch((e: unknown) => {
         console.warn('Loading food for a cooked recipe failed:', e);
@@ -72,7 +87,16 @@ function CookedForm({ recipe, saving, setSaving, onCancel, onDone }: FormProps) 
     return () => {
       active = false;
     };
-  }, [recipe, request]);
+  }, [recipe, units, request]);
+
+  // Usually caught on the recipe screen, but the kitchen may have changed since.
+  const blocked =
+    rows !== null &&
+    needsMore(
+      recipe,
+      rows.map((row) => row.check),
+    );
+  const canConfirm = rows !== null && !blocked && !saving;
 
   const reload = (blank: boolean) => {
     setRows(null);
@@ -85,7 +109,7 @@ function CookedForm({ recipe, saving, setSaving, onCancel, onDone }: FormProps) 
   };
 
   const confirm = async () => {
-    if (!rows) return;
+    if (!rows || !canConfirm) return;
     Keyboard.dismiss(); // so it can't cover an error message
     const result = collectUses(rows);
     if ('error' in result) return setError(result.error);
@@ -136,11 +160,11 @@ function CookedForm({ recipe, saving, setSaving, onCancel, onDone }: FormProps) 
         <Text style={styles.title}>What did you use?</Text>
         <Pressable
           onPress={confirm}
-          disabled={saving || !rows}
+          disabled={!canConfirm}
           style={({ pressed }) => [
             styles.round,
             styles.confirm,
-            (pressed || saving || !rows) && styles.pressed,
+            (pressed || !canConfirm) && styles.pressed,
           ]}
           accessibilityRole="button"
           accessibilityLabel="Subtract from my food"
@@ -164,6 +188,9 @@ function CookedForm({ recipe, saving, setSaving, onCancel, onDone }: FormProps) 
           {error}
         </Text>
       )}
+      {blocked && !error && (
+        <Text style={styles.error}>You need more ingredients to cook this.</Text>
+      )}
 
       {loadFailed ? (
         <View style={styles.status}>
@@ -185,6 +212,7 @@ function CookedForm({ recipe, saving, setSaving, onCancel, onDone }: FormProps) 
             <Row
               key={row.use.item_id}
               row={row}
+              servings={recipe.servings}
               disabled={saving}
               onChange={(text) => setText(index, text)}
             />
@@ -195,12 +223,18 @@ function CookedForm({ recipe, saving, setSaving, onCancel, onDone }: FormProps) 
   );
 }
 
-type RowProps = { row: CookedRow; disabled: boolean; onChange: (text: string) => void };
+type RowProps = {
+  row: CookedRow;
+  servings: number;
+  disabled: boolean;
+  onChange: (text: string) => void;
+};
 
-function Row({ row, disabled, onChange }: RowProps) {
+function Row({ row, servings, disabled, onChange }: RowProps) {
   const styles = useStyles();
   const { colors } = useTheme();
-  const { use, item, unitChanged, text } = row;
+  const { use, check, text } = row;
+  const { item, needed, status } = check;
 
   if (!item) {
     return (
@@ -214,17 +248,24 @@ function Row({ row, disabled, onChange }: RowProps) {
   }
 
   let note: string | null = null;
-  if (unitChanged) note = 'You changed its unit. Enter how much you used.';
-  else if (!text.trim()) note = "Won't be subtracted";
-  else if (usesItUp(row)) note = 'Uses it up';
-  else if (use.approximate) note = '≈ Estimate, check this';
+  if (needed !== null && (status === 'short' || status === 'low')) {
+    note = `The recipe needs ${formatAmount(needed, item.unit)}`;
+  } else if (amountToUse(use, check, servings) === null) {
+    note = 'You changed its unit. Enter how much you used.';
+  } else if (!text.trim()) {
+    note = "Won't be subtracted";
+  } else if (usesItUp(row)) {
+    note = 'Uses it up';
+  } else if (needed === null) {
+    note = '≈ Estimate, check this';
+  }
 
   return (
     <View style={styles.row}>
       <View style={styles.grow}>
         <Text style={styles.name}>{item.name}</Text>
         <Text style={styles.hint}>You have {formatAmount(item.quantity, item.unit)}</Text>
-        {note && <Text style={styles.note}>{note}</Text>}
+        {note && <Text style={status === 'short' ? styles.short : styles.note}>{note}</Text>}
       </View>
       <TextInput
         style={styles.input}
@@ -279,6 +320,7 @@ const useStyles = makeStyles((t) => ({
   pressed: { opacity: 0.6 },
   hint: { color: t.colors.textMuted, fontSize: 13 },
   note: { color: t.colors.caution, fontSize: 13 },
+  short: { color: t.colors.danger, fontSize: 13 },
   error: { color: t.colors.danger, fontSize: 14 },
   link: { color: t.colors.accent, fontSize: 15, fontWeight: '700' },
   status: { alignItems: 'center', gap: t.spacing.md, paddingVertical: t.spacing.xl },

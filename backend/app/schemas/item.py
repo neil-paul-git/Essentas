@@ -16,6 +16,7 @@ from pydantic import (
 from app.models.item import Category, Location
 from app.schemas.product import BARCODE_PATTERN
 from app.schemas.text import NoNullCharacter
+from app.services.units import UnitSystem
 
 Name = Annotated[
     str,
@@ -122,6 +123,59 @@ class ConsumeRequest(BaseModel):
         if len({use.item_id for use in self.items}) != len(self.items):
             raise ValueError("each item can only be listed once")
         return self
+
+
+class ItemNeed(BaseModel):
+    """How much of one item a recipe needs, as the recipe writes it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    item_id: UUID
+    # For all servings together. The limit only keeps conversions finite: it's far above
+    # Quantity's, because a recipe may ask for more than anyone can have.
+    amount: Annotated[float, Field(gt=0, le=1_000_000_000)]
+    unit: Annotated[str, StringConstraints(max_length=20), NoNullCharacter]  # "" is a count
+
+
+class AvailabilityRequest(BaseModel):
+    """POST /items/availability body: the items a recipe uses."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[ItemNeed] = Field(min_length=1, max_length=20)
+    units: UnitSystem = UnitSystem.US  # what the recipe's "cup" and "tbsp" mean
+
+    @model_validator(mode="after")
+    def _each_item_once(self) -> Self:
+        if len({need.item_id for need in self.items}) != len(self.items):
+            raise ValueError("each item can only be listed once")
+        return self
+
+
+class AvailabilityStatus(StrEnum):
+    ENOUGH = "enough"
+    LOW = "low"  # less than needed, but close enough to cook with
+    SHORT = "short"  # too little to cook with
+    GONE = "gone"  # not in the kitchen (any more)
+    UNCLEAR = "unclear"  # there is some, but its unit can't be compared ("cup" and "bag")
+
+
+class ItemOnHand(BaseModel):
+    """The item as it is now, with what POST /items/consume needs."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    name: str
+    quantity: float
+    unit: str | None
+    updated_at: datetime
+
+
+class ItemAvailability(BaseModel):
+    item_id: UUID
+    status: AvailabilityStatus
+    needed: float | None  # in the item's own unit; None when gone or unclear
+    item: ItemOnHand | None  # None when gone
 
 
 class ItemSort(StrEnum):

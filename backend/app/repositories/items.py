@@ -67,6 +67,12 @@ def get_for_user(session: Session, user_id: UUID, item_id: UUID) -> Item | None:
     return session.exec(statement).first()
 
 
+def list_by_ids(session: Session, user_id: UUID, item_ids: Collection[UUID]) -> list[Item]:
+    """The caller's items among item_ids. Others are simply missing from the result."""
+    statement = select(Item).where(Item.user_id == user_id, col(Item.id).in_(item_ids))
+    return list(session.exec(statement))
+
+
 def lock_for_user(session: Session, user_id: UUID, item_ids: Collection[UUID]) -> list[Item]:
     """The caller's items among item_ids, locked until the transaction ends. Others are
     simply missing from the result."""

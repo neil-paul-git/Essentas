@@ -60,10 +60,25 @@ the form); "Used it all", "Threw it away" and "Delete" remove the item
 filled in (`mobile/src/components/CookedSheet.tsx`). The user can change or clear each one.
 Never subtract silently: some amounts are the AI's estimates.
 - The sheet slides up from the bottom, with an ✕ (cancel) and a ✓ (confirm).
-- It loads the inventory when it opens, because the recipe may be hours old. Items that are
-  gone are shown but not subtracted.
-- Amounts the AI estimated ("1 cup" of spinach kept in bags) are filled in and marked "≈". If
-  the item's unit was changed since, the amount is left blank and the user is asked.
+- **It's blocked when the kitchen doesn't cover the recipe.** The button turns into a greyed-out
+  red "Needs More Ingredients". The recipe screen checks when it opens, and the sheet checks
+  again, because the recipe may be hours old:
+
+  | On hand | Result |
+  |---|---|
+  | 98% or more of what's needed | Fine |
+  | 75% to 98% | Allowed, uses all of it; the shortage is shown in orange |
+  | Under 75%, or none left | Blocked, shown in red |
+  | Units that don't convert ("1 cup" of spinach kept in bags) | Allowed. The AI's estimate from when the recipe was written is filled in and marked "≈" |
+
+- Anything under "You need" blocks it too, so every "Need 1–3 Items" recipe is blocked. After
+  shopping, add the food and ask for new recipes.
+- `POST /items/availability` does the check with `services/units.py`, not the LLM. It's a rule
+  of the app: `/items/consume` never sees the recipe, and only refuses more than is on hand.
+- It looks at the items the recipe picked. The same food added again is a new item and doesn't
+  count (see "Several batches" below).
+- If an item's unit was changed and doesn't convert, the amount is left blank and the user is
+  asked.
 - Within 2% of what's on hand counts as all of it, so no 0.01 lb is left behind.
 - `POST /items/consume` applies everything in one transaction. Each entry carries the item's
   `updated_at`; if the item changed since, the server subtracts nothing (409). This is what

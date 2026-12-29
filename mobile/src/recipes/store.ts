@@ -3,7 +3,13 @@
 // change when the user asks again. The recipe screen reads them from here too.
 import { useSyncExternalStore } from 'react';
 
-import { ApiError, suggestRecipes, type RecipeRequest, type RecipeSuggestion } from '@/api/client';
+import {
+  ApiError,
+  suggestRecipes,
+  type RecipeRequest,
+  type RecipeSuggestion,
+  type UnitSystem,
+} from '@/api/client';
 import { localToday, toIsoDate } from '@/inventory/expiry';
 import { getUnitSystem } from '@/settings/units';
 
@@ -23,6 +29,7 @@ export type RecipesState = {
   userId: string | null; // whose results these are, so a new sign-in doesn't see them
   recipes: RecipeSuggestion[] | null; // null until the first success
   resultsFor: RecipeAsk | null; // the request that produced `recipes`, shown above them
+  units: UnitSystem; // what "cup" means in `recipes`, even if the setting changed since
   cookStatus: ReadonlyMap<RecipeSuggestion, CookStatus>; // no entry: not cooked yet
   loading: boolean;
   error: SuggestError | null;
@@ -32,6 +39,7 @@ const EMPTY: RecipesState = {
   userId: null,
   recipes: null,
   resultsFor: null,
+  units: 'us',
   cookStatus: new Map(),
   loading: false,
   error: null,
@@ -59,6 +67,7 @@ export function useRecipes(userId: string | undefined): RecipesState {
 
 export async function requestRecipes(userId: string, request: RecipeAsk) {
   const id = ++requestId;
+  const units = getUnitSystem();
   // A different user starts from nothing; the same user keeps the old recipes until the
   // new ones arrive, so a failed retry doesn't wipe them.
   const base = state.userId === userId ? state : { ...EMPTY, userId };
@@ -67,7 +76,7 @@ export async function requestRecipes(userId: string, request: RecipeAsk) {
     const recipes = await suggestRecipes({
       ...request,
       today: toIsoDate(localToday()),
-      units: getUnitSystem(),
+      units,
     });
     // Recipes and their request change together, so a failed retry keeps both.
     if (id === requestId) {
@@ -75,6 +84,7 @@ export async function requestRecipes(userId: string, request: RecipeAsk) {
         ...state,
         recipes,
         resultsFor: request,
+        units,
         cookStatus: new Map(),
         loading: false,
       });

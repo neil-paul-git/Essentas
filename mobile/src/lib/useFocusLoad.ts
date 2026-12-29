@@ -85,5 +85,11 @@ export function useFocusLoad<T>(fetchData: () => Promise<T>) {
     load();
   };
 
-  return { state, retry };
+  // For a change made without leaving the screen (in a sheet). The current data stays on
+  // screen meanwhile, and nothing happens if the inventory didn't change.
+  const refresh = () => {
+    if (isStale()) load();
+  };
+
+  return { state, retry, refresh };
 }

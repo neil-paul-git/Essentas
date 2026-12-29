@@ -8,7 +8,16 @@ from app.models.item import Category, Item
 from app.providers.food_data import FoodDataProvider
 from app.repositories import items as items_repo
 from app.repositories import products as products_repo
-from app.schemas.item import ConsumeRequest, ItemCreate, ItemListParams, ItemUpdate
+from app.schemas.item import (
+    AvailabilityRequest,
+    AvailabilityStatus,
+    ConsumeRequest,
+    ItemAvailability,
+    ItemCreate,
+    ItemListParams,
+    ItemOnHand,
+    ItemUpdate,
+)
 from app.services import categories
 from app.services import products as products_service
 from app.services import spoilage as spoilage_service
@@ -19,6 +28,7 @@ from app.services.errors import (
     NotFoundError,
     ServiceUnavailableError,
 )
+from app.services.units import convert
 
 # Far more than a real kitchen holds. Stops one account from filling the database, and
 # bounds GET /items, which returns everything. Two adds at the same moment can go one
@@ -28,6 +38,11 @@ MAX_ITEMS_PER_USER = 1000
 # The app shows quantities with 2 decimals, so "all of it" can be off by a rounding step.
 QUANTITY_DECIMALS = 2
 ROUNDING_SLACK = 0.01
+
+# Shares of what a recipe needs. Under the first it can't be cooked; the second absorbs
+# rounding, such as 3 x 0.33 lb of a 1 lb pack (like CAP_TOLERANCE in services/recipes).
+MIN_SHARE_TO_COOK = 0.75
+ENOUGH_SHARE = 0.98
 
 
 def create_item(
@@ -191,6 +206,41 @@ def update_item(
 
 def delete_item(session: Session, user_id: UUID, item_id: UUID) -> None:
     items_repo.delete(session, get_item(session, user_id, item_id))
+
+
+def check_availability(
+    session: Session, user_id: UUID, data: AvailabilityRequest
+) -> list[ItemAvailability]:
+    """Whether the kitchen still covers what a recipe uses, in the order asked. Plain
+    arithmetic: units that don't convert are "unclear", never guessed."""
+    needs = data.items
+    found = items_repo.list_by_ids(session, user_id, [need.item_id for need in needs])
+    by_id = {item.id: item for item in found}
+    result = []
+    for need in needs:
+        item = by_id.get(need.item_id)
+        needed = convert(need.amount, need.unit, item.unit, data.units) if item else None
+        result.append(
+            ItemAvailability(
+                item_id=need.item_id,
+                status=_availability(item, needed),
+                needed=needed,
+                item=ItemOnHand.model_validate(item) if item else None,
+            )
+        )
+    return result
+
+
+def _availability(item: Item | None, needed: float | None) -> AvailabilityStatus:
+    if item is None:
+        return AvailabilityStatus.GONE
+    if needed is None:
+        return AvailabilityStatus.UNCLEAR
+    # The tiny extra keeps float noise from a conversion from failing an exact 75%.
+    share = item.quantity / needed + 1e-9
+    if share < MIN_SHARE_TO_COOK:
+        return AvailabilityStatus.SHORT
+    return AvailabilityStatus.LOW if share < ENOUGH_SHARE else AvailabilityStatus.ENOUGH
 
 
 def consume_items(session: Session, user_id: UUID, data: ConsumeRequest) -> None:

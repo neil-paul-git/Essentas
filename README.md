@@ -52,6 +52,7 @@ and turns those items into meal ideas.
 - [x] Deployed to Google Cloud Run
 - [ ] Backup product source (USDA FoodData Central) for barcodes Open Food Facts doesn't know
 - [x] Using up a cooked recipe's ingredients in one step, all or nothing
+- [x] Checking whether the inventory still covers a recipe
 - [ ] Photo recognition (LLM vision)
 
 ### Mobile app: in progress
@@ -67,7 +68,7 @@ and turns those items into meal ideas.
 - [x] Edit and delete items, or mark them as used or thrown away
 - [x] Recipe suggestions and a recipe screen, in US or metric units
 - [x] "Cooked this": subtract a recipe's ingredients from the inventory, after checking the
-      amounts
+      amounts. Blocked when there isn't enough food for the recipe
 - [ ] Diet and allergy settings
 - [ ] Photo input
 

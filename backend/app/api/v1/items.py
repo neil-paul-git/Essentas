@@ -5,7 +5,9 @@ from fastapi import APIRouter, Query, status
 
 from app.api.deps import CurrentUserDep, FoodDataProviderDep, SessionDep
 from app.schemas.item import (
+    AvailabilityRequest,
     ConsumeRequest,
+    ItemAvailability,
     ItemCount,
     ItemCreate,
     ItemListParams,
@@ -41,6 +43,15 @@ def list_items(
 def count_items(user: CurrentUserDep, session: SessionDep) -> ItemCount:
     """How many items the caller has, for Home's "Other Items" tile."""
     return ItemCount(total=items_service.count_items(session, user.id))
+
+
+@router.post("/availability", response_model=list[ItemAvailability])
+def check_availability(
+    data: AvailabilityRequest, user: CurrentUserDep, session: SessionDep
+) -> list[ItemAvailability]:
+    """Whether the caller has what a recipe uses, one entry per item in the same order.
+    Changes nothing: it's a POST only because the list doesn't fit a query string."""
+    return items_service.check_availability(session, user.id, data)
 
 
 @router.post(

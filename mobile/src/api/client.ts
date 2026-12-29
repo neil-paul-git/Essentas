@@ -236,6 +236,29 @@ export function deleteItem(id: string): Promise<void> {
   return changesInventory(apiDelete(`/items/${encodeURIComponent(id)}`));
 }
 
+// Mirrors ItemAvailability in backend/app/schemas/item.py: whether one item covers what a
+// recipe needs. needed is in the item's own unit; null when 'gone' or 'unclear'.
+export type ItemAvailability = {
+  item_id: string;
+  // low: less than needed, but enough to cook with. short: too little.
+  // unclear: there is some, but its unit can't be compared ("cup" and "bag").
+  status: 'enough' | 'low' | 'short' | 'gone' | 'unclear';
+  needed: number | null;
+  item: { name: string; quantity: number; unit: string | null; updated_at: string } | null;
+};
+
+// Mirrors ItemNeed: amount for all servings, in the recipe's own unit ("" for a count).
+export type ItemNeed = { item_id: string; amount: number; unit: string };
+
+// Changes nothing. The answer is in the same order as items. units is the measurement
+// system the recipe was written in.
+export function checkAvailability(
+  items: ItemNeed[],
+  units: UnitSystem,
+): Promise<ItemAvailability[]> {
+  return apiPost<ItemAvailability[]>('/items/availability', { items, units });
+}
+
 // Mirrors ItemUse in backend/app/schemas/item.py. updated_at is the item's own, passed back
 // untouched: if the item changed since it was loaded, the server subtracts nothing.
 export type ItemUse = {
