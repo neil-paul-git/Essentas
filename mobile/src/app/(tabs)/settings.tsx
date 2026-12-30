@@ -1,4 +1,5 @@
 import Constants from 'expo-constants';
+import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
@@ -9,7 +10,7 @@ import { Screen, SectionTitle } from '@/components/Screen';
 import { setUnitSystem, useUnitSystem } from '@/settings/units';
 import { makeStyles } from '@/theme/ThemeProvider';
 
-// Settings menu. Rows don't open anything yet, except "Log out". Signing out clears the
+// Settings menu. Several rows don't open anything yet. Signing out clears the
 // session, and the guards in app/_layout.tsx then swap the tabs for the login screen.
 export default function SettingsScreen() {
   const { signOut } = useAuth();
@@ -27,7 +28,11 @@ export default function SettingsScreen() {
 
       <SectionTitle>App</SectionTitle>
       <ListGroup>
-        <ListRow icon="preferences" label="My preferences" />
+        <ListRow
+          icon="preferences"
+          label="Dietary Preferences"
+          onPress={() => router.push('/dietary-preferences')}
+        />
         {/* Two options, so a tap switches between them. Used by recipe suggestions. */}
         <ListRow
           icon="measure"

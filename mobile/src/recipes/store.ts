@@ -28,6 +28,7 @@ export type CookStatus = 'cooked' | 'unsure';
 export type RecipesState = {
   userId: string | null; // whose results these are, so a new sign-in doesn't see them
   recipes: RecipeSuggestion[] | null; // null until the first success
+  leftOut: number; // recipes dropped because they didn't fit the user's diet
   resultsFor: RecipeAsk | null; // the request that produced `recipes`, shown above them
   units: UnitSystem; // what "cup" means in `recipes`, even if the setting changed since
   cookStatus: ReadonlyMap<RecipeSuggestion, CookStatus>; // no entry: not cooked yet
@@ -38,6 +39,7 @@ export type RecipesState = {
 const EMPTY: RecipesState = {
   userId: null,
   recipes: null,
+  leftOut: 0,
   resultsFor: null,
   units: 'us',
   cookStatus: new Map(),
@@ -73,7 +75,7 @@ export async function requestRecipes(userId: string, request: RecipeAsk) {
   const base = state.userId === userId ? state : { ...EMPTY, userId };
   setState({ ...base, loading: true, error: null });
   try {
-    const recipes = await suggestRecipes({
+    const { recipes, left_out } = await suggestRecipes({
       ...request,
       today: toIsoDate(localToday()),
       units,
@@ -83,6 +85,7 @@ export async function requestRecipes(userId: string, request: RecipeAsk) {
       setState({
         ...state,
         recipes,
+        leftOut: left_out,
         resultsFor: request,
         units,
         cookStatus: new Map(),
@@ -98,6 +101,13 @@ export async function requestRecipes(userId: string, request: RecipeAsk) {
 // Kept here, not on the recipe screen, so reopening a recipe can't subtract it twice unasked.
 export function setCookStatus(recipe: RecipeSuggestion, status: CookStatus) {
   setState({ ...state, cookStatus: new Map(state.cookStatus).set(recipe, status) });
+}
+
+// After the diet or allergies change: old recipes may not be safe any more. Also drops the
+// answer of a request still running, which was made for the old diet.
+export function clearRecipes() {
+  requestId++;
+  setState(EMPTY);
 }
 
 function toSuggestError(error: unknown): SuggestError {

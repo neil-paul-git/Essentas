@@ -56,7 +56,7 @@ async function authHeaders(): Promise<Record<string, string>> {
 
 // All requests go through here, so timeout, auth and error handling live in one place.
 async function apiRequest<T>(
-  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   path: string,
   body?: unknown,
   timeoutMs: number = TIMEOUT_MS,
@@ -95,6 +95,10 @@ export function apiGet<T>(path: string): Promise<T> {
 
 export function apiPost<T>(path: string, body: unknown, timeoutMs?: number): Promise<T> {
   return apiRequest<T>('POST', path, body, timeoutMs);
+}
+
+export function apiPut<T>(path: string, body: unknown): Promise<T> {
+  return apiRequest<T>('PUT', path, body);
 }
 
 export function apiPatch<T>(path: string, body: unknown): Promise<T> {
@@ -343,6 +347,34 @@ export type Allergen =
   | 'lupin'
   | 'molluscs';
 
+// Mirrors DietaryRestriction in backend/app/models/dietary_profile.py.
+export type DietaryRestriction =
+  | 'vegetarian'
+  | 'vegan'
+  | 'gluten_free'
+  | 'dairy_free'
+  | 'halal'
+  | 'kosher'
+  | 'carnivore';
+
+// Mirrors DietaryProfileUpdate. Only used for recipe suggestions.
+export type DietaryProfile = {
+  restrictions: DietaryRestriction[];
+  allergens: Allergen[];
+  preferences: string | null; // free text for the recipe AI, max 300 characters
+  dislikes: string | null; // same
+};
+
+// An empty profile if the user never saved one.
+export function getDietaryProfile(): Promise<DietaryProfile> {
+  return apiGet<DietaryProfile>('/me/dietary-profile');
+}
+
+// Replaces the whole profile: a field left out would be cleared.
+export function saveDietaryProfile(profile: DietaryProfile): Promise<DietaryProfile> {
+  return apiPut<DietaryProfile>('/me/dietary-profile', profile);
+}
+
 // Mirrors RecipeMode in backend/app/schemas/recipe.py.
 export type RecipeMode = 'cook_now' | 'need_some';
 
@@ -388,18 +420,19 @@ export type RecipeSuggestion = {
   steps: string[];
 };
 
+// Mirrors RecipeSuggestions. left_out: how many recipes were dropped for breaking the
+// user's strict diet or allergies.
+export type RecipeSuggestions = { recipes: RecipeSuggestion[]; left_out: number };
+
 // The backend gives the LLM 30 s and retries once, so the default 15 s would give up on
 // slow answers that would still have arrived (and still been counted against the limit).
-const RECIPE_TIMEOUT_MS = 65000;
+// It may also ask again to replace recipes that break the user's diet, but only if the first
+// answer took under 20 s: 80 s at worst.
+const RECIPE_TIMEOUT_MS = 85000;
 
 // Each call counts against a daily limit, so only call this when the user asks.
 // Errors: 429 = limit reached (detail + retryAfterSeconds), 422 = no usable food,
 // 503 = the LLM couldn't answer.
-export async function suggestRecipes(data: RecipeRequest): Promise<RecipeSuggestion[]> {
-  const response = await apiPost<{ recipes: RecipeSuggestion[] }>(
-    '/recipes/suggestions',
-    data,
-    RECIPE_TIMEOUT_MS,
-  );
-  return response.recipes;
+export function suggestRecipes(data: RecipeRequest): Promise<RecipeSuggestions> {
+  return apiPost<RecipeSuggestions>('/recipes/suggestions', data, RECIPE_TIMEOUT_MS);
 }

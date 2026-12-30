@@ -47,6 +47,37 @@ should never push anyone to eat food that has gone off.
   small note such as "Butter may contain nuts, check the label". Traces never hide a
   recipe or count as the allergen itself.
 
+## Dietary preferences
+
+Settings → Dietary Preferences (`/dietary-preferences`). **They only affect recipe
+suggestions**, never what can be added, scanned, edited or used up.
+
+| Input | How it's used |
+|---|---|
+| Diet and allergy buttons | Strict: checked in code |
+| Preferences, dislikes (free text, 300 characters each) | Passed to the LLM as wishes, not checked |
+
+Anything hard to define (keto, Mediterranean, whole foods) is free text. The screen says that
+allergies typed there aren't checked.
+
+**The strict checks** use word lists with exceptions (`services/food_terms.py`), in three places:
+1. Inventory items that conflict don't go into the prompt. Open Food Facts tags count first,
+   then the name, then the category.
+2. Conflicting staples (butter, flour, pasta) aren't offered to the LLM.
+3. Every recipe that comes back is checked: title, description, staples, missing items, steps.
+
+A recipe that fails is replaced with **one** extra LLM call, and the same lists check the
+replacement. The LLM is never asked whether a conflict is real, so it can't talk its way past an
+allergy. The extra call counts towards the overall daily limit but not the user's, and is skipped
+if the first took over 20 seconds. Recipes that couldn't be replaced are counted (`left_out`) and
+the Recipes tab says so.
+
+- Limits: a list can't know every food, and says nothing about halal or kosher certification or
+  kosher's meat and dairy rule. Carnivore has no list, only item categories.
+- Changing the diet or allergies clears the recipes on screen. Changing only free text doesn't.
+- The form never opens on a failed load: saving replaces the whole profile, so an empty form
+  would wipe the user's allergies.
+
 ## Using up food
 
 Inventory has to go down as well as up.

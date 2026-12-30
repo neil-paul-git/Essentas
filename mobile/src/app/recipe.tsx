@@ -4,7 +4,6 @@ import { Alert, Platform, Pressable, ScrollView, Text, View } from 'react-native
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type {
-  Allergen,
   ItemAvailability,
   RecipeItemUse,
   RecipeSuggestion,
@@ -16,26 +15,10 @@ import { Icon } from '@/components/Icon';
 import { expiryLabel, expiryStatus } from '@/inventory/expiry';
 import { useFocusLoad } from '@/lib/useFocusLoad';
 import { checkRecipe, needsMore } from '@/recipes/cooked';
+import { allergenNames } from '@/recipes/diet';
 import { formatAmount, sameUnit } from '@/recipes/format';
 import { useRecipes, type CookStatus } from '@/recipes/store';
 import { makeStyles, useTheme } from '@/theme/ThemeProvider';
-
-const allergenNames: Record<Allergen, string> = {
-  gluten: 'gluten',
-  crustaceans: 'crustaceans',
-  eggs: 'eggs',
-  fish: 'fish',
-  peanuts: 'peanuts',
-  soybeans: 'soy',
-  milk: 'milk',
-  nuts: 'nuts',
-  celery: 'celery',
-  mustard: 'mustard',
-  sesame_seeds: 'sesame',
-  sulphur_dioxide_and_sulphites: 'sulphites',
-  lupin: 'lupin',
-  molluscs: 'molluscs',
-};
 
 // The amount as the recipe writes it ("½ cup"), and under it the same amount in the
 // item's own unit when that differs: "= 2 lb" for an exact conversion, "≈ 120 g" for the

@@ -24,7 +24,7 @@ export default function RecipesScreen() {
   const styles = useStyles();
   const { colors } = useTheme();
   const userId = useAuth().session?.user.id;
-  const { recipes, resultsFor, loading, error } = useRecipes(userId);
+  const { recipes, leftOut, resultsFor, loading, error } = useRecipes(userId);
 
   // Start from the request behind the results, so the form matches the cards on screen.
   const [mode, setMode] = useState<RecipeMode>(resultsFor?.mode ?? 'cook_now');
@@ -111,6 +111,7 @@ export default function RecipesScreen() {
       {!loading && recipes && resultsFor && (
         <Text style={styles.summary}>{summaryText(resultsFor)}</Text>
       )}
+      {!loading && leftOut > 0 && <Text style={styles.summary}>{leftOutText(leftOut)}</Text>}
       {loading ? (
         [0, 1, 2].map((i) => <RecipeCardSkeleton key={i} />)
       ) : recipes?.length === 0 ? (
@@ -149,6 +150,12 @@ function summaryText({ mode, servings, request }: RecipeAsk): string {
   ];
   if (request) parts.push(`“${request}”`);
   return parts.join(' · ');
+}
+
+function leftOutText(count: number): string {
+  return count === 1
+    ? '1 recipe was left out because it didn’t fit your diet.'
+    : `${count} recipes were left out because they didn’t fit your diet.`;
 }
 
 type StepProps ={ icon: 'minus' | 'add'; label: string; disabled: boolean; onPress: () => void };

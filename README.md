@@ -31,8 +31,9 @@ and turns those items into meal ideas.
 - **Recipes:** an LLM suggests recipes from the current inventory, prioritising items that are
   about to expire. The server works out what it may use, converts units and caps amounts at what
   is on hand, so those rules don't depend on the LLM.
-- **Diets and allergies:** the API saves them per user and leaves out or flags items that don't fit
-  when suggesting recipes. The app has no screen for setting them yet.
+- **Diets and allergies:** set in Settings, and used only for recipes. Items that don't fit are
+  left out, and code checks every recipe the LLM writes against word lists before it's shown.
+  Looser wishes ("high protein", "no mushrooms") are free text for the LLM.
 - **Photo input (planned):** take a photo of food, an expiry date or a receipt to add items
   without typing.
 
@@ -45,7 +46,7 @@ and turns those items into meal ideas.
 - [x] Barcode lookup with a product cache (Open Food Facts)
 - [x] Spoilage estimates from USDA FoodKeeper, filled in automatically on new items
 - [x] "Use it soon" list sorted by expiry
-- [x] Diet and allergy profiles
+- [x] Diet and allergy profiles, checked in code on the recipes that come back
 - [x] Recipe suggestions (LLM), with per-user and global daily limits
 - [x] Abuse protection: request size cap, per-user rate limits, an item cap, and row-level
       security on every table
@@ -69,7 +70,7 @@ and turns those items into meal ideas.
 - [x] Recipe suggestions and a recipe screen, in US or metric units
 - [x] "Cooked this": subtract a recipe's ingredients from the inventory, after checking the
       amounts. Blocked when there isn't enough food for the recipe
-- [ ] Diet and allergy settings
+- [x] Dietary preferences: diets, allergies, and free text for preferences and dislikes
 - [ ] Photo input
 
 ## Tech stack
