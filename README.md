@@ -47,6 +47,8 @@ and turns those items into meal ideas.
 - [x] Spoilage estimates from USDA FoodKeeper, filled in automatically on new items
 - [x] "Use it soon" list sorted by expiry
 - [x] Diet and allergy profiles, checked in code on the recipes that come back
+- [x] App settings (theme, accent color, units) saved per account
+- [ ] Account deletion
 - [x] Recipe suggestions (LLM), with per-user and global daily limits
 - [x] Abuse protection: request size cap, per-user rate limits, an item cap, and row-level
       security on every table
