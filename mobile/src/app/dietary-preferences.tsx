@@ -1,8 +1,18 @@
 import { router, usePreventRemove } from 'expo-router';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  use,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentRef,
+  type ReactNode,
+} from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -46,6 +56,9 @@ type LoadState =
   | { kind: 'loading' }
   | { kind: 'error'; message: string }
   | { kind: 'loaded'; profile: DietaryProfile };
+
+// Room above a text box when scrolling to it, so its heading stays visible.
+const HEADING_SPACE = 48;
 
 // Settings → Dietary Preferences. Only affects recipe suggestions, never the inventory.
 // Saving replaces the whole profile, so the form is shown only once the saved one has
@@ -132,6 +145,7 @@ function PreferencesForm({ saved }: { saved: DietaryProfile }) {
   });
 
   const handleSave = async () => {
+    Keyboard.dismiss(); // so it can't cover an error message
     setError(null);
     setSaving(true);
     try {
@@ -173,14 +187,14 @@ function PreferencesForm({ saved }: { saved: DietaryProfile }) {
         disabled={saving}
       />
       <Text style={styles.hint}>
-        We leave out recipes that don’t fit these, but can miss things. Always check the
+        We leave out recipes that don’t fit these settings, but it can miss things. Always check
         ingredients and labels yourself.
       </Text>
 
       <SectionTitle>Preferences</SectionTitle>
       <FreeText
         label="Preferences"
-        placeholder="e.g. high protein, Mediterranean, whole foods, sweet tooth"
+        placeholder="e.g. Mediterranean, high protein, whole foods, sweet tooth"
         value={preferences}
         onChange={setPreferences}
         disabled={saving}
@@ -189,13 +203,13 @@ function PreferencesForm({ saved }: { saved: DietaryProfile }) {
       <SectionTitle>Dislikes</SectionTitle>
       <FreeText
         label="Dislikes"
-        placeholder="e.g. mushrooms, olives, very spicy food"
+        placeholder="e.g. mushrooms, olives, spicy food"
         value={dislikes}
         onChange={setDislikes}
         disabled={saving}
       />
       <Text style={styles.hint}>
-        The recipe AI reads these two as wishes, and we don’t check them. Pick allergies above.
+        The recipe AI reads Preferences & Dislikes as wishes, and we don’t check them strictly. Pick allergies above.
       </Text>
 
       {error && (
@@ -219,9 +233,45 @@ function PreferencesForm({ saved }: { saved: DietaryProfile }) {
   );
 }
 
+// The text box being typed in: how far down the page it is.
+type FocusedInput = { top: () => number };
+
+// How a FreeText tells the Page around it that it gained or lost focus.
+const FocusContext = createContext<(input: FocusedInput | null) => void>(() => {});
+
 function Page({ children }: { children: ReactNode }) {
   const styles = useStyles();
   const insets = useSafeAreaInsets();
+  const scrollView = useRef<ComponentRef<typeof ScrollView>>(null);
+  const focusedInput = useRef<FocusedInput | null>(null);
+
+  // Moves the text box being typed in to the top of the screen, clear of the keyboard. The
+  // system only keeps the cursor's line in view, so the rest of a tall box stayed covered.
+  // Does nothing if the box is already there, so it's safe to call on every event below.
+  const showInput = useCallback(() => {
+    const input = focusedInput.current;
+    if (input) scrollView.current?.scrollTo({ y: Math.max(0, input.top() - HEADING_SPACE) });
+  }, []);
+
+  const setFocusedInput = useCallback(
+    (input: FocusedInput | null) => {
+      focusedInput.current = input;
+      // Going from one box to the other: the keyboard is already open, so it sends no event.
+      if (Keyboard.isVisible()) showInput();
+    },
+    [showInput],
+  );
+
+  // "Will show" (iOS only) moves the page together with the keyboard. "Did show" is for when
+  // that comes before the focus event, and for Android.
+  useEffect(() => {
+    const subscriptions = [
+      Keyboard.addListener('keyboardWillShow', showInput),
+      Keyboard.addListener('keyboardDidShow', showInput),
+    ];
+    return () => subscriptions.forEach((subscription) => subscription.remove());
+  }, [showInput]);
+
   return (
     // Same keyboard handling as the add form (add-item.tsx): this for Android, the
     // ScrollView's own insets for iOS.
@@ -230,6 +280,7 @@ function Page({ children }: { children: ReactNode }) {
       behavior={Platform.OS === 'android' ? 'padding' : undefined}
     >
       <ScrollView
+        ref={scrollView}
         style={styles.scroll}
         contentContainerStyle={[
           styles.content,
@@ -242,6 +293,8 @@ function Page({ children }: { children: ReactNode }) {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         automaticallyAdjustKeyboardInsets
+        onLayout={showInput} // Android: it shrinks when the keyboard opens
+        onContentSizeChange={showInput} // the box grows with its text
       >
         <View style={styles.header}>
           <Text style={[styles.title, styles.grow]}>Dietary Preferences</Text>
@@ -250,10 +303,9 @@ function Page({ children }: { children: ReactNode }) {
           </Pressable>
         </View>
         <Text style={styles.subtitle}>
-          Customize how recipes are generated to fit your needs. This doesn’t change the food you
-          can add or use.
+          Customize how recipes are generated to fit your needs. This doesn’t affect 'My Items'.
         </Text>
-        {children}
+        <FocusContext value={setFocusedInput}>{children}</FocusContext>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -300,12 +352,17 @@ type FreeTextProps = {
 function FreeText({ label, placeholder, value, onChange, disabled }: FreeTextProps) {
   const styles = useStyles();
   const { colors } = useTheme();
+  const setFocusedInput = use(FocusContext);
+  const top = useRef(0);
   return (
-    <View>
+    // Must be a direct child of Page: its y is then its position on the page.
+    <View onLayout={(event) => (top.current = event.nativeEvent.layout.y)}>
       <TextInput
         style={styles.input}
         value={value}
         onChangeText={onChange}
+        onFocus={() => setFocusedInput({ top: () => top.current })}
+        onBlur={() => setFocusedInput(null)}
         editable={!disabled}
         placeholder={placeholder}
         placeholderTextColor={colors.textFaint}

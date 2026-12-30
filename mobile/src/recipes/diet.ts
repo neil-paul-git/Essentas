@@ -19,32 +19,32 @@ export const allergenNames: Record<Allergen, string> = {
   molluscs: 'molluscs',
 };
 
+// Both lists are A-Z by label.
 export const restrictionOptions: { value: DietaryRestriction; label: string }[] = [
-  { value: 'vegetarian', label: 'Vegetarian' },
-  { value: 'vegan', label: 'Vegan' },
-  { value: 'gluten_free', label: 'Gluten-free (celiac)' },
+  { value: 'carnivore', label: 'Carnivore' },
   { value: 'dairy_free', label: 'Dairy-free' },
+  { value: 'gluten_free', label: 'Gluten-free (celiac)' },
   { value: 'halal', label: 'Halal' },
   { value: 'kosher', label: 'Kosher' },
-  { value: 'carnivore', label: 'Carnivore' },
+  { value: 'vegan', label: 'Vegan' },
+  { value: 'vegetarian', label: 'Vegetarian' },
 ];
 
-// The most common ones first.
 export const allergenOptions: { value: Allergen; label: string }[] = [
-  { value: 'peanuts', label: 'Peanuts' },
-  { value: 'nuts', label: 'Tree nuts' },
-  { value: 'milk', label: 'Milk' },
-  { value: 'eggs', label: 'Eggs' },
-  { value: 'gluten', label: 'Gluten' },
-  { value: 'soybeans', label: 'Soy' },
-  { value: 'fish', label: 'Fish' },
-  { value: 'crustaceans', label: 'Shrimp, crab, lobster' },
-  { value: 'molluscs', label: 'Clams, mussels, squid' },
-  { value: 'sesame_seeds', label: 'Sesame' },
-  { value: 'mustard', label: 'Mustard' },
   { value: 'celery', label: 'Celery' },
-  { value: 'sulphur_dioxide_and_sulphites', label: 'Sulphites' },
+  { value: 'molluscs', label: 'Clams, mussels, squid' },
+  { value: 'eggs', label: 'Eggs' },
+  { value: 'fish', label: 'Fish' },
+  { value: 'gluten', label: 'Gluten' },
   { value: 'lupin', label: 'Lupin' },
+  { value: 'milk', label: 'Milk' },
+  { value: 'mustard', label: 'Mustard' },
+  { value: 'peanuts', label: 'Peanuts' },
+  { value: 'sesame_seeds', label: 'Sesame' },
+  { value: 'crustaceans', label: 'Shrimp, crab, lobster' },
+  { value: 'soybeans', label: 'Soy' },
+  { value: 'sulphur_dioxide_and_sulphites', label: 'Sulphites' },
+  { value: 'nuts', label: 'Tree nuts' },
 ];
 
 // Mirrors _CONFLICTS in backend/app/schemas/dietary_profile.py, which rejects these pairs.
