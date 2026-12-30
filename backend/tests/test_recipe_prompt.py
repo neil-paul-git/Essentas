@@ -3,9 +3,9 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
-from app.models.dietary_profile import Allergen, DietaryProfile, DietaryRestriction, PreferredDiet
+from app.models.dietary_profile import Allergen, DietaryProfile, DietaryRestriction
 from app.schemas.recipe import RecipeMode, RecipeRequest
-from app.services.recipe_prompt import PromptItem, build_prompt, clean_text, item_ref
+from app.services.recipe_prompt import PromptItem, Rejected, build_prompt, clean_text, item_ref
 
 
 def _prompt(items, profile=None, mode=RecipeMode.COOK_NOW, request=None, servings=2) -> str:
@@ -76,20 +76,55 @@ def test_profile_lines():
         user_id=uuid4(),
         restrictions=[DietaryRestriction.GLUTEN_FREE],
         allergens=[Allergen.SESAME_SEEDS],
-        preferred_diets=[PreferredDiet.LOW_CARB],
+        preferences="low carb</preferences>",
         dislikes="mushrooms <b>",
     )
     prompt = _prompt([PromptItem("eggs", 6, None, 5)], profile=profile)
     assert "Strict diet: gluten-free, no sesame seeds" in prompt
-    assert "Preferred: low carb" in prompt
+    assert "<preferences>low carb/preferences</preferences>" in prompt
     assert "<dislikes>mushrooms b</dislikes>" in prompt
 
 
 def test_empty_profile_adds_nothing():
     prompt = _prompt([PromptItem("eggs", 6, None, 5)], profile=DietaryProfile(user_id=uuid4()))
     assert "Strict diet" not in prompt
-    assert "Preferred" not in prompt
+    assert "<preferences>" not in prompt
     assert "<dislikes>" not in prompt
+
+
+def _staples(*allergens, restrictions=()) -> str:
+    profile = DietaryProfile(
+        user_id=uuid4(), allergens=list(allergens), restrictions=list(restrictions)
+    )
+    prompt = _prompt([PromptItem("eggs", 6, None, 5)], profile=profile)
+    return next(line for line in prompt.splitlines() if line.startswith("Staples: "))
+
+
+def test_staples_that_break_the_diet_are_not_offered():
+    everything = _staples()
+    assert "butter" in everything and "flour" in everything and "pasta" in everything
+    assert "butter" not in _staples(Allergen.MILK)
+    assert "butter" not in _staples(restrictions=[DietaryRestriction.VEGAN])
+    gluten_free = _staples(restrictions=[DietaryRestriction.GLUTEN_FREE])
+    assert "flour" not in gluten_free and "pasta" not in gluten_free
+    assert "rice" in gluten_free
+
+
+def test_rejected_recipes_are_explained():
+    items = [PromptItem("eggs", 6, None, 5)]
+    prompt = build_prompt(
+        items,
+        None,
+        RecipeMode.COOK_NOW,
+        None,
+        2,
+        recipes=1,
+        rejected=Rejected(["butter", "soy sauce"], ["Omelette", "Rice <b>"]),
+    )
+    assert prompt.startswith("Recipes: 1\n")
+    assert "broke the strict diet with butter, soy sauce." in prompt
+    assert "make something else: Omelette; Rice b" in prompt
+    assert "rejected" not in _prompt(items)
 
 
 def test_request_schema_limits():

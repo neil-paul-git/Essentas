@@ -2,10 +2,11 @@
 
 The LLM only writes recipes. Everything that must hold is decided here, in code: which
 items it may see (not expired, not against the user's diet) and which of its recipes
-are returned (real refs only, mode rules kept).
+are returned (real refs only, mode rules kept, nothing that breaks the user's diet).
 """
 
 import logging
+import time
 from dataclasses import dataclass
 from datetime import date
 from uuid import UUID
@@ -31,8 +32,15 @@ from app.schemas.recipe import (
 )
 from app.services.dietary_rules import DietCheck, Verdict, check_item
 from app.services.errors import InvalidInputError, ServiceUnavailableError
-from app.services.recipe_limits import RecipeLimits, take_slot
-from app.services.recipe_prompt import SYSTEM_PROMPT, PromptItem, build_prompt, item_ref
+from app.services.food_terms import groups_for, recipe_conflicts
+from app.services.recipe_limits import RecipeLimits, take_extra_slot, take_slot
+from app.services.recipe_prompt import (
+    SYSTEM_PROMPT,
+    PromptItem,
+    Rejected,
+    build_prompt,
+    item_ref,
+)
 from app.services.units import convert
 
 logger = logging.getLogger(__name__)
@@ -44,12 +52,22 @@ MAX_MISSING = 3  # "Need 1-3 items" mode
 # Slack before capping an amount at the quantity on hand: absorbs rounding such as
 # 3 x 0.33 lb for a 1 lb pack.
 CAP_TOLERANCE = 1.02
+# No second call after a slower first one: the app gives up after 85 s, and the second can
+# take 60 (30 s timeout, retried once).
+FOLLOW_UP_WITHIN_SECONDS = 20
 
 
 @dataclass(frozen=True)
 class _Candidate:
     item: Item
     check: DietCheck
+
+
+@dataclass(frozen=True)
+class _Reviewed:
+    good: list[RecipeSuggestion]
+    unfit: int  # recipes that broke the user's diet
+    conflicts: frozenset[str]  # with what
 
 
 def suggest_recipes(
@@ -65,7 +83,22 @@ def suggest_recipes(
 
     by_ref = {item_ref(i): c for i, c in enumerate(candidates)}
     prompt_items = [_prompt_item(c, req.today) for c in candidates]
-    prompt = build_prompt(prompt_items, profile, req.mode, req.request, req.servings, req.units)
+
+    def ask(count: int, rejected: Rejected | None = None) -> _Reviewed:
+        prompt = build_prompt(
+            prompt_items,
+            profile,
+            req.mode,
+            req.request,
+            req.servings,
+            req.units,
+            recipes=count,
+            rejected=rejected,
+        )
+        result = llm.generate(
+            system=SYSTEM_PROMPT, prompt=prompt, output_type=LLMRecipeList, max_tokens=MAX_TOKENS
+        )
+        return _review(result.output.recipes, by_ref, profile, req)
 
     # Taken before the call and never given back: a 503 counts too, so an app retrying
     # through an outage can't run up a bill. The commit inside also returns the database
@@ -73,22 +106,62 @@ def suggest_recipes(
     # one each would block the whole API. Detaching the items first keeps them readable.
     session.expunge_all()
     take_slot(session, user_id, limits)
+    started = time.monotonic()
     try:
-        result = llm.generate(
-            system=SYSTEM_PROMPT, prompt=prompt, output_type=LLMRecipeList, max_tokens=MAX_TOKENS
-        )
+        first = ask(MAX_RECIPES)
     except (LLMUnavailableError, LLMOutputError) as exc:
         logger.warning("Recipe suggestions failed: %s", exc)
         raise ServiceUnavailableError("Recipe suggestions are unavailable, try again") from exc
 
-    recipes = [
-        recipe
-        for raw in result.output.recipes
-        if (recipe := _to_suggestion(raw, by_ref, req)) is not None
-    ]
-    if len(recipes) < len(result.output.recipes):
-        logger.info("Dropped %d invalid recipes", len(result.output.recipes) - len(recipes))
-    return RecipeSuggestions(recipes=recipes[:MAX_RECIPES])
+    recipes = first.good[:MAX_RECIPES]
+    left_out = min(first.unfit, MAX_RECIPES - len(recipes))
+    in_time = time.monotonic() - started < FOLLOW_UP_WITHIN_SECONDS
+    # At most one more call, to replace what broke the user's diet. The same rules check the
+    # answer: the LLM is never asked whether a conflict is real.
+    if left_out and in_time and take_extra_slot(session, limits):
+        rejected = Rejected(sorted(first.conflicts), [recipe.title for recipe in recipes])
+        try:
+            replacements = ask(left_out, rejected).good[:left_out]
+        except (LLMUnavailableError, LLMOutputError) as exc:
+            logger.warning("Replacing recipes failed: %s", exc)  # the first ones still stand
+        else:
+            recipes += replacements
+            left_out -= len(replacements)
+    return RecipeSuggestions(recipes=recipes, left_out=left_out)
+
+
+def _review(
+    raw_recipes: list[LLMRecipe],
+    by_ref: dict[str, _Candidate],
+    profile: DietaryProfile | None,
+    req: RecipeRequest,
+) -> _Reviewed:
+    """Sort the LLM's recipes into good ones and ones that break the user's diet. Those that
+    break any other rule are dropped."""
+    groups = groups_for(profile)
+    good: list[RecipeSuggestion] = []
+    unfit = 0
+    conflicts: frozenset[str] = frozenset()
+    for raw in raw_recipes:
+        recipe = _to_suggestion(raw, by_ref, req)
+        if recipe is None:
+            continue
+        found = recipe_conflicts(
+            groups,
+            used_items=[use.name for use in recipe.uses],
+            ingredients=[*recipe.staples, *(missing.name for missing in recipe.missing)],
+            prose=[recipe.title, recipe.description, *recipe.steps],
+        )
+        if found:
+            unfit += 1
+            conflicts |= found
+        else:
+            good.append(recipe)
+    # Counts only: what someone can't eat is health or religious data, so it stays out of logs.
+    if len(good) < len(raw_recipes):
+        invalid = len(raw_recipes) - len(good) - unfit
+        logger.info("Dropped recipes: %d against the diet, %d invalid", unfit, invalid)
+    return _Reviewed(good, unfit, conflicts)
 
 
 def _usable(items: list[Item], profile: DietaryProfile | None, today: date) -> list[_Candidate]:

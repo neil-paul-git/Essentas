@@ -8,7 +8,7 @@ from sqlmodel import Session
 
 from app.models.recipe_usage import RecipeUsage
 from app.services.errors import LimitReachedError
-from app.services.recipe_limits import EVERYONE, RecipeLimits, take_slot
+from app.services.recipe_limits import EVERYONE, RecipeLimits, take_extra_slot, take_slot
 
 NOW = datetime(2026, 12, 24, 18, 0, tzinfo=UTC)
 DAY = date(2026, 12, 24)
@@ -59,3 +59,12 @@ def test_a_new_day_starts_from_zero(session: Session) -> None:
 def test_zero_turns_suggestions_off(session: Session, limits: RecipeLimits) -> None:
     with pytest.raises(LimitReachedError):
         take_slot(session, uuid4(), limits, NOW)
+
+
+def test_an_extra_slot_counts_overall_but_not_for_the_user(session: Session) -> None:
+    alice = uuid4()
+    take_slot(session, alice, LIMITS, NOW)
+    assert take_extra_slot(session, LIMITS, NOW) is True
+    assert take_extra_slot(session, LIMITS, NOW) is True
+    assert take_extra_slot(session, LIMITS, NOW) is False  # the overall limit is reached
+    assert (_count(session, alice), _count(session, EVERYONE)) == (1, 3)

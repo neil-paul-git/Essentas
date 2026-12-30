@@ -3,10 +3,11 @@
 Used only to choose which inventory items go into a recipe prompt, and how they are
 tagged. It never limits what a user can add, scan or keep in their inventory.
 
-Each rule answers allowed, blocked or unknown. Open Food Facts tags decide first; our
-item category is only a fallback for obvious cases (meat isn't vegan, fruit is), used
-when the tags say nothing. OFF data is crowd-sourced and often missing, so "no data"
-is unknown, never allowed. Loose preferences (keto, dislikes) are left to the LLM.
+Each rule answers allowed, blocked or unknown. Open Food Facts tags decide first, then the
+words in the name (food_terms), which is all that hand-typed food has. Our item category
+is the last fallback for obvious cases (meat isn't vegan, fruit is). OFF data is
+crowd-sourced and often missing, so "no data" is unknown, never allowed. Free-text
+preferences and dislikes are left to the LLM.
 """
 
 from dataclasses import dataclass, field
@@ -14,6 +15,7 @@ from enum import StrEnum
 
 from app.models.dietary_profile import Allergen, DietaryProfile, DietaryRestriction
 from app.models.item import Category, Item
+from app.services.food_terms import ALLERGEN_GROUPS, RESTRICTION_GROUPS, Found, scan
 
 
 class Verdict(StrEnum):
@@ -33,6 +35,7 @@ class DietCheck:
 
 @dataclass(frozen=True)
 class _Facts:
+    names: str  # what the user calls it, plus the product name
     category: Category
     tags: frozenset[str]  # OFF ingredients_analysis + labels, e.g. "en:vegan", "en:halal"
     allergens: frozenset[str]  # empty = not recorded, not "none"
@@ -49,15 +52,21 @@ class _Rule:
     # Allowed if the product has an allergen list without any block_allergens in it.
     allow_if_allergens_recorded: bool = False
 
-    def decide(self, facts: _Facts) -> Verdict:
+    def decide(self, facts: _Facts, name: Found) -> Verdict:
         # 1. OFF tags. If they conflict, blocked wins.
         if facts.tags & self.block_tags or facts.allergens & self.block_allergens:
             return Verdict.BLOCKED
-        if facts.tags & self.allow_tags or (self.allow_if_allergens_recorded and facts.allergens):
+        if facts.tags & self.allow_tags:
             return Verdict.ALLOWED
-        # 2. Category, only when the tags didn't decide. So a "vegan" label beats a
-        # dairy_eggs category (oat milk), and gluten in the allergens beats meat (nuggets).
-        if facts.category in self.block_categories:
+        # 2. The name. After a "vegan" label (vegan "Cheddar slices"), but before a recorded
+        # allergen list: a missing entry there is weaker than "cheddar" in the name.
+        if name.conflicts:
+            return Verdict.BLOCKED
+        if self.allow_if_allergens_recorded and facts.allergens:
+            return Verdict.ALLOWED
+        # 3. Category, only when nothing above decided. Skipped when the name says it's a
+        # substitute: hand-typed "oat milk" is filed under dairy_eggs.
+        if facts.category in self.block_categories and not name.safe:
             return Verdict.BLOCKED
         if facts.category in self.allow_categories:
             return Verdict.ALLOWED
@@ -124,14 +133,16 @@ def check_item(item: Item, profile: DietaryProfile | None) -> DietCheck:
     for value in profile.restrictions:
         restriction = DietaryRestriction(value)
         name = restriction.value.replace("_", "-")
-        verdict = _RULES[restriction].decide(facts)
+        found = scan(facts.names, RESTRICTION_GROUPS[restriction])
+        verdict = _RULES[restriction].decide(facts, found)
         results.append((verdict, f"not {name}" if verdict is Verdict.BLOCKED else f"{name}?"))
 
     may_contain: list[Allergen] = []
     for value in profile.allergens:
         allergen = Allergen(value)
         name = allergen.value.replace("_", " ")
-        if allergen.off_tag in facts.allergens:
+        named = scan(facts.names, ALLERGEN_GROUPS[allergen]).conflicts
+        if allergen.off_tag in facts.allergens or named:
             results.append((Verdict.BLOCKED, f"contains {name}"))
         elif facts.allergens:
             results.append((Verdict.ALLOWED, ""))
@@ -151,8 +162,10 @@ def _facts(item: Item) -> _Facts:
     product = item.product if item.product is not None and item.product.found else None
     category = Category(item.category)
     if product is None:  # typed in by hand, or a barcode OFF doesn't know
-        return _Facts(category, frozenset(), frozenset(), frozenset())
+        return _Facts(item.name, category, frozenset(), frozenset(), frozenset())
     return _Facts(
+        # The comma keeps a word of one name from covering the other's.
+        f"{item.name}, {product.name or ''}",
         category,
         tags=frozenset(product.ingredients_analysis) | frozenset(product.labels),
         allergens=frozenset(product.allergens),

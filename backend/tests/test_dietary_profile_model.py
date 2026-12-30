@@ -5,7 +5,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy.exc import IntegrityError
 
-from app.models.dietary_profile import Allergen, DietaryProfile, DietaryRestriction, PreferredDiet
+from app.models.dietary_profile import Allergen, DietaryProfile, DietaryRestriction
 
 # Open Food Facts' tags for the 14 EU allergens, as they appear in allergens_tags.
 OFF_ALLERGEN_TAGS = {
@@ -24,8 +24,8 @@ def test_new_profile_is_empty(session) -> None:
     profile = session.get(DietaryProfile, user_id)
 
     assert profile is not None
-    assert profile.restrictions == profile.allergens == profile.preferred_diets == []
-    assert profile.dislikes is None
+    assert profile.restrictions == profile.allergens == []
+    assert profile.preferences is profile.dislikes is None
 
 
 def test_lists_and_dislikes_round_trip(session) -> None:
@@ -35,7 +35,7 @@ def test_lists_and_dislikes_round_trip(session) -> None:
             user_id=user_id,
             restrictions=[DietaryRestriction.VEGAN, DietaryRestriction.GLUTEN_FREE],
             allergens=[Allergen.PEANUTS, Allergen.SESAME_SEEDS],
-            preferred_diets=[PreferredDiet.HIGH_PROTEIN],
+            preferences="high protein",
             dislikes="no mushrooms, not too spicy",
         )
     )
@@ -48,7 +48,7 @@ def test_lists_and_dislikes_round_trip(session) -> None:
     # JSON stores plain strings; StrEnum members compare equal to them.
     assert profile.restrictions == ["vegan", "gluten_free"]
     assert profile.allergens == ["peanuts", "sesame_seeds"]
-    assert profile.preferred_diets == ["high_protein"]
+    assert profile.preferences == "high protein"
     assert profile.dislikes == "no mushrooms, not too spicy"
 
 

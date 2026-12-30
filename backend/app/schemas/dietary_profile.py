@@ -10,12 +10,14 @@ from pydantic import (
     model_validator,
 )
 
-from app.models.dietary_profile import Allergen, DietaryRestriction, PreferredDiet
+from app.models.dietary_profile import MAX_FREE_TEXT, Allergen, DietaryRestriction
 from app.schemas.text import NoNullCharacter
 
 # Far more than any real profile needs; only stops absurdly large bodies.
 _MAX_LIST = 20
-Dislikes = Annotated[str, StringConstraints(strip_whitespace=True, max_length=300), NoNullCharacter]
+FreeText = Annotated[
+    str, StringConstraints(strip_whitespace=True, max_length=MAX_FREE_TEXT), NoNullCharacter
+]
 
 # Restrictions that can't both hold: carnivore means animal products only.
 _CONFLICTS = [
@@ -31,18 +33,18 @@ class DietaryProfileUpdate(BaseModel):
 
     restrictions: list[DietaryRestriction] = Field(default_factory=list, max_length=_MAX_LIST)
     allergens: list[Allergen] = Field(default_factory=list, max_length=_MAX_LIST)
-    preferred_diets: list[PreferredDiet] = Field(default_factory=list, max_length=_MAX_LIST)
-    # Free text for the recipe LLM, e.g. "no mushrooms, not too spicy".
-    dislikes: Dislikes | None = None
+    # Free text for the recipe LLM: "high protein, Mediterranean", "mushrooms, olives".
+    preferences: FreeText | None = None
+    dislikes: FreeText | None = None
 
-    @field_validator("restrictions", "allergens", "preferred_diets")
+    @field_validator("restrictions", "allergens")
     @classmethod
     def _dedupe(cls, values: list) -> list:
         return list(dict.fromkeys(values))  # keeps the first-seen order
 
-    @field_validator("dislikes")
+    @field_validator("preferences", "dislikes")
     @classmethod
-    def _tidy_dislikes(cls, value: str | None) -> str | None:
+    def _tidy_text(cls, value: str | None) -> str | None:
         # Collapse newlines and runs of spaces: the text goes into an LLM prompt, and a
         # single line can't pretend to be a new section of it. "" means "none".
         if value is None:
@@ -64,6 +66,6 @@ class DietaryProfileRead(BaseModel):
 
     restrictions: list[DietaryRestriction]
     allergens: list[Allergen]
-    preferred_diets: list[PreferredDiet]
+    preferences: str | None
     dislikes: str | None
     updated_at: datetime | None  # None until the user first saves a profile

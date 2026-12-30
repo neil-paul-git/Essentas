@@ -11,8 +11,14 @@ from app.models.dietary_profile import Allergen, DietaryProfile, DietaryRestrict
 from app.models.item import Category, Item, Location
 from app.models.product import Product
 from app.providers.llm import LLMOutputError, LLMResult, LLMUnavailableError, LLMUsage
-from app.schemas.recipe import LLMRecipe, LLMRecipeList, RecipeMode, RecipeRequest
-from app.services.errors import InvalidInputError, ServiceUnavailableError
+from app.schemas.recipe import (
+    LLMMissingIngredient,
+    LLMRecipe,
+    LLMRecipeList,
+    RecipeMode,
+    RecipeRequest,
+)
+from app.services.errors import InvalidInputError, LimitReachedError, ServiceUnavailableError
 from app.services.recipe_limits import RecipeLimits
 from app.services.recipes import MAX_PROMPT_ITEMS, suggest_recipes
 from app.services.units import UnitSystem
@@ -223,3 +229,144 @@ def test_no_database_connection_is_held_during_the_llm_call(tmp_path):
         assert result.recipes[0].uses[0].name == "eggs"  # items are still readable afterwards
     finally:
         engine.dispose()  # release the file so Windows can delete tmp_path
+
+
+# --- Recipes that break the user's diet ---------------------------------------------------
+
+
+class ScriptedLLM(FakeLLM):
+    """Gives a different answer to each call: a list of recipes, or an error to raise."""
+
+    def __init__(self, *answers: list[LLMRecipe] | Exception) -> None:
+        super().__init__()
+        self.answers = list(answers)
+
+    def generate(self, **kwargs):
+        answer = self.answers.pop(0)
+        self.recipes, self.error = ([], answer) if isinstance(answer, Exception) else (answer, None)
+        return super().generate(**kwargs)
+
+
+def _written(title: str, *, missing: str | None = None, **fields) -> LLMRecipe:
+    recipe = _recipe("i1", title=title).model_copy(update=fields)
+    if missing:
+        recipe.missing = [LLMMissingIngredient(name=missing, amount="1")]
+    return recipe
+
+
+def _allergic(session: Session, *allergens: Allergen, user=USER) -> None:
+    session.add(DietaryProfile(user_id=user, allergens=list(allergens)))
+    session.commit()
+
+
+@pytest.mark.parametrize(
+    ("mode", "bad"),
+    [
+        (RecipeMode.COOK_NOW, _written("Staple", staples=["butter"])),
+        (RecipeMode.COOK_NOW, _written("Step", steps=["Fry.", "Top with grated cheese."])),
+        (RecipeMode.COOK_NOW, _written("Creamy parmesan spinach")),
+        (RecipeMode.NEED_SOME, _written("Missing", missing="Greek yogurt")),
+    ],
+)
+def test_a_conflicting_recipe_is_replaced(session: Session, mode, bad):
+    _allergic(session, Allergen.MILK)
+    _add(session, "spinach")
+    extra = None if mode is RecipeMode.COOK_NOW else "lemon"
+    good = [_written("Good 1", missing=extra), _written("Good 2", missing=extra)]
+    llm = ScriptedLLM([bad, *good], [_written("New", missing=extra)])
+
+    result = _suggest(session, llm, mode=mode)
+
+    assert [r.title for r in result.recipes] == ["Good 1", "Good 2", "New"]
+    assert result.left_out == 0
+    assert "Recipes: 1" in llm.prompts[1]
+    assert "Already suggested, so make something else: Good 1; Good 2" in llm.prompts[1]
+
+
+def test_there_is_only_one_follow_up_and_its_answer_is_checked_too(session: Session):
+    _allergic(session, Allergen.MILK)
+    _add(session, "spinach")
+    bad = _written("Bad", staples=["butter"])
+    llm = ScriptedLLM([bad, bad, bad], [bad, _written("Good"), bad])
+
+    result = _suggest(session, llm)
+
+    assert [r.title for r in result.recipes] == ["Good"]
+    assert result.left_out == 2
+    assert len(llm.prompts) == 2
+
+
+def test_a_failed_follow_up_keeps_the_first_recipes(session: Session):
+    _allergic(session, Allergen.MILK)
+    _add(session, "spinach")
+    llm = ScriptedLLM(
+        [_written("Good"), _written("Bad", staples=["butter"])], LLMUnavailableError("down")
+    )
+    result = _suggest(session, llm)
+    assert ([r.title for r in result.recipes], result.left_out) == (["Good"], 1)
+
+
+def test_no_follow_up_when_nothing_conflicts(session: Session):
+    _add(session, "spinach")  # no profile: butter is fine
+    llm = ScriptedLLM([_written("Buttery", staples=["butter"]), _recipe("i9")])
+    result = _suggest(session, llm)
+    assert ([r.title for r in result.recipes], result.left_out) == (["Buttery"], 0)
+
+
+def test_no_follow_up_after_a_slow_first_call(session: Session, monkeypatch):
+    monkeypatch.setattr("app.services.recipes.FOLLOW_UP_WITHIN_SECONDS", 0)
+    _allergic(session, Allergen.MILK)
+    _add(session, "spinach")
+    result = _suggest(session, ScriptedLLM([_written("Bad", staples=["butter"])]))
+    assert (result.recipes, result.left_out) == ([], 1)
+
+
+def test_the_follow_up_counts_towards_the_overall_limit_only(session: Session):
+    _allergic(session, Allergen.MILK)
+    _add(session, "spinach")
+    bad = [_written("Bad", staples=["butter"])]
+    req = RecipeRequest(mode=RecipeMode.COOK_NOW, today=TODAY)
+    llm = ScriptedLLM(bad, bad, bad)
+    limits = RecipeLimits(per_user=2, overall=3)
+
+    suggest_recipes(session, llm, USER, limits, req)  # two calls
+    # The user has one suggestion left, but the overall limit only one call: no follow-up.
+    result = suggest_recipes(session, llm, USER, limits, req)
+
+    assert result.left_out == 1
+    assert len(llm.prompts) == 3
+    with pytest.raises(LimitReachedError):
+        suggest_recipes(session, llm, USER, limits, req)
+
+
+def test_a_harmless_ingredient_explains_the_steps(session: Session):
+    _allergic(session, Allergen.MILK)
+    _add(session, "oat milk")
+    llm = ScriptedLLM([_written("Porridge", steps=["Warm the milk.", "Stir."])])
+    assert [r.title for r in _suggest(session, llm).recipes] == ["Porridge"]
+
+
+def test_hand_typed_allergen_stays_out_of_the_prompt(session: Session):
+    _allergic(session, Allergen.PEANUTS)
+    _add(session, "Peanut butter")
+    _add(session, "bananas")
+    llm = FakeLLM()
+    _suggest(session, llm)
+    assert "Peanut butter" not in llm.prompts[0]
+
+
+def test_another_users_profile_changes_nothing(session: Session):
+    _allergic(session, Allergen.MILK, user=uuid4())
+    _add(session, "milk")
+    llm = ScriptedLLM([_written("Buttery", staples=["butter"])])
+    assert [r.title for r in _suggest(session, llm).recipes] == ["Buttery"]
+    assert "Strict diet" not in llm.prompts[0]
+
+
+def test_diet_details_stay_out_of_the_logs(session: Session, caplog):
+    _allergic(session, Allergen.MILK)
+    _add(session, "spinach")
+    with caplog.at_level("INFO"):
+        _suggest(session, ScriptedLLM([_written("Bad", staples=["butter"])], []))
+    assert "1 against the diet" in caplog.text
+    assert "butter" not in caplog.text and "milk" not in caplog.text

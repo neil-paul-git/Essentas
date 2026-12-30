@@ -15,7 +15,7 @@ def get_profile(session: Session, user_id: UUID) -> DietaryProfileRead:
     profile = profiles_repo.get(session, user_id)
     if profile is None:
         return DietaryProfileRead(
-            restrictions=[], allergens=[], preferred_diets=[], dislikes=None, updated_at=None
+            restrictions=[], allergens=[], preferences=None, dislikes=None, updated_at=None
         )
     return DietaryProfileRead.model_validate(profile)
 
@@ -42,6 +42,6 @@ def replace_profile(
 def _apply(profile: DietaryProfile, data: DietaryProfileUpdate) -> None:
     profile.restrictions = list(data.restrictions)
     profile.allergens = list(data.allergens)
-    profile.preferred_diets = list(data.preferred_diets)
+    profile.preferences = data.preferences
     profile.dislikes = data.dislikes
     profile.updated_at = utcnow()

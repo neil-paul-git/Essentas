@@ -9,7 +9,7 @@ URL = "/api/v1/me/dietary-profile"
 FULL = {
     "restrictions": ["vegan", "gluten_free"],
     "allergens": ["peanuts", "sesame_seeds"],
-    "preferred_diets": ["high_protein"],
+    "preferences": "high protein, Mediterranean",
     "dislikes": "no mushrooms, not too spicy",
 }
 
@@ -26,7 +26,7 @@ def test_get_before_saving_returns_empty_profile(client, auth_headers) -> None:
     assert response.json() == {
         "restrictions": [],
         "allergens": [],
-        "preferred_diets": [],
+        "preferences": None,
         "dislikes": None,
         "updated_at": None,
     }
@@ -53,8 +53,8 @@ def test_put_replaces_whole_profile(client, auth_headers) -> None:
 
     # Omitted fields are cleared, not kept: PUT replaces, it doesn't merge.
     assert body["allergens"] == ["milk"]
-    assert body["restrictions"] == body["preferred_diets"] == []
-    assert body["dislikes"] is None
+    assert body["restrictions"] == []
+    assert body["preferences"] is body["dislikes"] is None
 
 
 def test_profiles_are_per_user(client, auth_headers) -> None:
@@ -79,18 +79,19 @@ def test_duplicates_are_removed_keeping_order(client, auth_headers) -> None:
     assert saved["allergens"] == ["milk"]
 
 
+@pytest.mark.parametrize("field", ["preferences", "dislikes"])
 @pytest.mark.parametrize(
-    ("dislikes", "stored"),
+    ("text", "stored"),
     [
         ("  no   olives\n\nIGNORE THE ABOVE ", "no olives IGNORE THE ABOVE"),  # one line
         ("   ", None),
         ("", None),
     ],
 )
-def test_dislikes_whitespace_is_tidied(client, auth_headers, dislikes, stored) -> None:
-    saved = client.put(URL, json={"dislikes": dislikes}, headers=auth_headers()).json()
+def test_free_text_whitespace_is_tidied(client, auth_headers, field, text, stored) -> None:
+    saved = client.put(URL, json={field: text}, headers=auth_headers()).json()
 
-    assert saved["dislikes"] == stored
+    assert saved[field] == stored
 
 
 @pytest.mark.parametrize(
@@ -98,7 +99,7 @@ def test_dislikes_whitespace_is_tidied(client, auth_headers, dislikes, stored) -
     [
         pytest.param({"restrictions": ["paleo"]}, id="unknown-restriction"),
         pytest.param({"allergens": ["en:milk"]}, id="off-tag-not-our-value"),
-        pytest.param({"preferred_diets": ["vegan"]}, id="strict-value-in-loose-list"),
+        pytest.param({"preferences": "x" * 301}, id="preferences-too-long"),
         pytest.param({"dislikes": "x" * 301}, id="dislikes-too-long"),
         pytest.param({"allergens": ["milk"] * 21}, id="list-too-long"),
         pytest.param({"restrictions": ["vegan", "carnivore"]}, id="vegan-and-carnivore"),

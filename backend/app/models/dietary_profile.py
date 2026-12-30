@@ -44,17 +44,13 @@ class Allergen(StrEnum):
         return "en:" + self.value.replace("_", "-")
 
 
-class PreferredDiet(StrEnum):
-    """Loose: passed to the LLM as a preference, not rule-checked."""
-
-    KETO = "keto"
-    LOW_CARB = "low_carb"
-    HIGH_PROTEIN = "high_protein"
-    LOW_SODIUM = "low_sodium"
+# For each free-text field: enough for a few wishes, and it keeps recipe prompts short.
+MAX_FREE_TEXT = 300
 
 
 class DietaryProfile(SQLModel, table=True):
-    """One per user. No row means no restrictions or preferences.
+    """One per user. No row means no restrictions or preferences. Only affects recipe
+    suggestions, never what can be added to the inventory or used up.
 
     The lists are JSON arrays of the enum values above. Values are validated by the
     API schemas, so adding an option later is a code change with no migration.
@@ -66,9 +62,9 @@ class DietaryProfile(SQLModel, table=True):
     user_id: UUID = Field(primary_key=True)
     restrictions: list[DietaryRestriction] = Field(default_factory=list, sa_type=sa.JSON)
     allergens: list[Allergen] = Field(default_factory=list, sa_type=sa.JSON)
-    preferred_diets: list[PreferredDiet] = Field(default_factory=list, sa_type=sa.JSON)
-    # Free text for the recipe prompt, e.g. "no mushrooms, not too spicy". Capped to keep
-    # prompts short; it is user input, so the prompt must treat it as data.
-    dislikes: str | None = Field(default=None, max_length=300)
+    # Free text for the recipe prompt, for what can't be checked by rules: "high protein,
+    # Mediterranean" and "mushrooms, very spicy food". The prompt must treat both as data.
+    preferences: str | None = Field(default=None, max_length=MAX_FREE_TEXT)
+    dislikes: str | None = Field(default=None, max_length=MAX_FREE_TEXT)
     created_at: datetime = Field(default_factory=utcnow, sa_type=sa.DateTime(timezone=True))
     updated_at: datetime = Field(default_factory=utcnow, sa_type=sa.DateTime(timezone=True))

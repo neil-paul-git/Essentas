@@ -13,12 +13,12 @@ R = DietaryRestriction
 C = Category
 
 
-def _item(category: Category = C.OTHER, **product_tags: list[str]) -> Item:
+def _item(category: Category = C.OTHER, name: str = "thing", **product_tags: list[str]) -> Item:
     """An item; pass any product tag list (allergens=..., labels=...) to link a product."""
     product = Product(barcode="1", found=True, source="test", **product_tags)
     return Item(
         user_id=uuid4(),
-        name="thing",
+        name=name,
         location=Location.PANTRY,
         category=category,
         product=product if product_tags else None,
@@ -151,3 +151,32 @@ def test_profile_values_loaded_from_db_as_plain_strings_work() -> None:
     result = check_item(_item(allergens=["en:sesame-seeds"]), profile)
 
     assert result.reasons == ["contains sesame seeds"]
+
+
+@pytest.mark.parametrize(
+    ("item", "restrictions", "allergens", "expected"),
+    [
+        # typed by hand: the name is all there is
+        (_item(name="Crunchy peanut butter"), [], [Allergen.PEANUTS], Verdict.BLOCKED),
+        (_item(name="Crunchy peanut butter"), [], [Allergen.MILK], Verdict.UNKNOWN),
+        (_item(name="chicken stock"), [R.VEGAN], [], Verdict.BLOCKED),
+        (_item(name="bacon"), [R.HALAL], [], Verdict.BLOCKED),
+        # a substitute isn't blocked by its category, but isn't proven safe either
+        (_item(C.DAIRY_EGGS, "oat milk"), [R.VEGAN], [], Verdict.UNKNOWN),
+        (_item(C.DAIRY_EGGS, "milk"), [R.VEGAN], [], Verdict.BLOCKED),
+        # a vegan label beats the name; an allergen list without the allergen doesn't
+        (_item(name="Cheddar slices", labels=["en:vegan"]), [R.VEGAN], [], Verdict.ALLOWED),
+        (_item(name="Cheddar", allergens=["en:nuts"]), [R.DAIRY_FREE], [], Verdict.BLOCKED),
+        (_item(name="Cheddar", allergens=["en:nuts"]), [], [Allergen.MILK], Verdict.BLOCKED),
+    ],
+)
+def test_names_count(item, restrictions, allergens, expected) -> None:
+    assert check_item(item, _profile(restrictions, allergens)).status is expected
+
+
+def test_product_name_counts_when_the_user_renamed_the_item() -> None:
+    item = _item(name="spread", labels=["en:organic"])
+    assert item.product is not None
+    item.product.name = "Peanut Butter"
+
+    assert check_item(item, _profile(allergens=[Allergen.PEANUTS])).status is Verdict.BLOCKED

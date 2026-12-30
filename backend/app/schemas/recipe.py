@@ -110,3 +110,5 @@ class RecipeSuggestion(BaseModel):
 
 class RecipeSuggestions(BaseModel):
     recipes: list[RecipeSuggestion]
+    # Recipes dropped because they broke the user's strict diet and couldn't be replaced.
+    left_out: int = 0

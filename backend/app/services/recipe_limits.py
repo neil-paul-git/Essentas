@@ -42,6 +42,20 @@ def take_slot(
     session.commit()
 
 
+def take_extra_slot(session: Session, limits: RecipeLimits, now: datetime | None = None) -> bool:
+    """Count a second LLM call made for one suggestion, or return False if there's no room.
+
+    It only counts against the overall limit, which caps spend. The user asked once, so it
+    doesn't use up another of their suggestions."""
+    day = (now or utcnow()).date()
+    counted = usage_repo.increment(session, EVERYONE, day, limits.overall)
+    if counted:
+        session.commit()
+    else:
+        session.rollback()
+    return counted
+
+
 def _until_tomorrow(now: datetime) -> float:
     midnight = datetime.combine(now.date() + timedelta(days=1), time.min, tzinfo=UTC)
     return (midnight - now).total_seconds()
