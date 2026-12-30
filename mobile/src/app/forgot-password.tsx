@@ -216,7 +216,7 @@ const useStyles = makeStyles((t) => ({
   notice: { color: t.colors.textMuted, fontSize: 14 },
   error: { color: t.colors.danger, fontSize: 14 },
   button: {
-    backgroundColor: t.colors.accent,
+    backgroundColor: t.colors.accentFill,
     borderRadius: t.radius.md,
     paddingVertical: 15,
     alignItems: 'center',

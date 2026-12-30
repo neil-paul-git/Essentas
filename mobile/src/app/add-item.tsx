@@ -32,6 +32,7 @@ import {
   type Product,
 } from '@/api/client';
 import { Icon } from '@/components/Icon';
+import { ModalStatusBar } from '@/components/ModalStatusBar';
 import { parseAmount, roundAmount } from '@/inventory/amount';
 import { localToday, parseLocalDate, toIsoDate } from '@/inventory/expiry';
 import { useExpiryEstimate } from '@/inventory/useExpiryEstimate';
@@ -98,7 +99,7 @@ function formatDate(date: Date): string {
 // with a `barcode` param (from the scan screen) it looks up the product and fills in the name.
 export default function AddItemScreen() {
   const styles = useStyles();
-  const { colors, mode } = useTheme();
+  const { colors, scheme } = useTheme();
   const insets = useSafeAreaInsets();
   const { id, barcode } = useLocalSearchParams<{ id?: string; barcode?: string }>();
   const editing = Boolean(id);
@@ -337,6 +338,7 @@ export default function AddItemScreen() {
 
   const header = (
     <View style={styles.header}>
+      <ModalStatusBar />
       <Text style={styles.title}>{editing ? 'Edit food' : 'Add food'}</Text>
       <Pressable onPress={() => router.back()} accessibilityRole="button" hitSlop={8}>
         <Text style={styles.cancel}>Cancel</Text>
@@ -521,7 +523,7 @@ export default function AddItemScreen() {
             mode="date"
             display="inline"
             onChange={onPickDate}
-            themeVariant={mode}
+            themeVariant={scheme}
             accentColor={colors.accent}
           />
         )}
@@ -695,7 +697,7 @@ const useStyles = makeStyles((t) => ({
   matchedText: { flex: 1, color: t.colors.accent, fontSize: 14, fontWeight: '600' },
   error: { color: t.colors.danger, fontSize: 14 },
   button: {
-    backgroundColor: t.colors.accent,
+    backgroundColor: t.colors.accentFill,
     borderRadius: t.radius.md,
     paddingVertical: 15,
     alignItems: 'center',

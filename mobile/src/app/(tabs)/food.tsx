@@ -126,7 +126,7 @@ const useStyles = makeStyles((t) => ({
   status: { marginTop: t.spacing.lg, alignItems: 'center', gap: t.spacing.md },
   message: { color: t.colors.textMuted, fontSize: 15, textAlign: 'center' },
   button: {
-    backgroundColor: t.colors.accent,
+    backgroundColor: t.colors.accentFill,
     borderRadius: t.radius.md,
     paddingVertical: 12,
     paddingHorizontal: t.spacing.lg,

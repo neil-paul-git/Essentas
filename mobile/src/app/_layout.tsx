@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 
 import { AuthProvider, useAuth } from '@/auth/AuthProvider';
+import { SettingsSync } from '@/settings/SettingsSync';
 import { ThemeProvider, useTheme } from '@/theme/ThemeProvider';
 
 // Keep the native splash up until we know whether the user is signed in, so the login
@@ -14,6 +15,7 @@ export default function RootLayout() {
   return (
     <ThemeProvider>
       <AuthProvider>
+        <SettingsSync />
         <RootStack />
       </AuthProvider>
     </ThemeProvider>
@@ -25,7 +27,7 @@ export default function RootLayout() {
 // A password reset signs in before the new password is saved, so while it runs
 // (isRecovering) we stay on the signed-out screens even though a session exists.
 function RootStack() {
-  const { colors, mode } = useTheme();
+  const { colors, scheme } = useTheme();
   const { session, isLoading, isRecovering } = useAuth();
   const signedIn = !!session && !isRecovering;
 
@@ -37,7 +39,7 @@ function RootStack() {
 
   return (
     <>
-      <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <Stack
         screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}
       >

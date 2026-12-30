@@ -7,14 +7,14 @@ import { ApiError, getHealth, getMe } from '@/api/client';
 import { useAuth } from '@/auth/AuthProvider';
 import { ListGroup, ListRow } from '@/components/ListRow';
 import { Screen, SectionTitle } from '@/components/Screen';
-import { setUnitSystem, useUnitSystem } from '@/settings/units';
+import { updateSettings, useSettings } from '@/settings/store';
 import { makeStyles } from '@/theme/ThemeProvider';
 
 // Settings menu. Several rows don't open anything yet. Signing out clears the
 // session, and the guards in app/_layout.tsx then swap the tabs for the login screen.
 export default function SettingsScreen() {
   const { signOut } = useAuth();
-  const units = useUnitSystem();
+  const { units } = useSettings();
 
   return (
     <Screen title="Settings">
@@ -38,7 +38,7 @@ export default function SettingsScreen() {
           icon="measure"
           label="Measurements"
           value={units === 'us' ? 'US' : 'Metric'}
-          onPress={() => setUnitSystem(units === 'us' ? 'metric' : 'us')}
+          onPress={() => updateSettings({ units: units === 'us' ? 'metric' : 'us' })}
         />
         <ListRow icon="appearance" label="Appearance" last />
       </ListGroup>

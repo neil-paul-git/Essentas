@@ -226,7 +226,7 @@ const useStyles = makeStyles((t) => ({
     justifyContent: 'center',
     gap: t.spacing.xs,
     marginLeft: t.spacing.sm,
-    backgroundColor: t.colors.accent,
+    backgroundColor: t.colors.accentFill,
     borderRadius: t.radius.md,
     paddingVertical: 12,
   },

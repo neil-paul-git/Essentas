@@ -29,6 +29,7 @@ import {
   saveDietaryProfile,
   type DietaryProfile,
 } from '@/api/client';
+import { ModalStatusBar } from '@/components/ModalStatusBar';
 import { SectionTitle } from '@/components/Screen';
 import {
   allergenOptions,
@@ -296,6 +297,7 @@ function Page({ children }: { children: ReactNode }) {
         onLayout={showInput} // Android: it shrinks when the keyboard opens
         onContentSizeChange={showInput} // the box grows with its text
       >
+        <ModalStatusBar />
         <View style={styles.header}>
           <Text style={[styles.title, styles.grow]}>Dietary Preferences</Text>
           <Pressable onPress={() => router.back()} accessibilityRole="button" hitSlop={8}>
@@ -414,7 +416,7 @@ const useStyles = makeStyles((t) => ({
   hint: { color: t.colors.textMuted, fontSize: 13 },
   error: { color: t.colors.danger, fontSize: 14 },
   button: {
-    backgroundColor: t.colors.accent,
+    backgroundColor: t.colors.accentFill,
     borderRadius: t.radius.md,
     paddingVertical: 15,
     alignItems: 'center',

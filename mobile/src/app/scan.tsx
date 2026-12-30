@@ -19,7 +19,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { makeStyles, useTheme } from '@/theme/ThemeProvider';
+import { AlwaysBlack, makeStyles, useTheme } from '@/theme/ThemeProvider';
 
 // Product barcodes only, so a QR code or a shipping label doesn't trigger a lookup.
 const BARCODE_TYPES: BarcodeType[] = ['ean13', 'ean8', 'upc_a', 'upc_e'];
@@ -60,6 +60,14 @@ function normalizeBarcode(text: string, type = ''): string | null {
 // Typing the barcode works too: for codes that won't scan, a denied camera, or the
 // emulator.
 export default function ScanScreen() {
+  return (
+    <AlwaysBlack>
+      <Scanner />
+    </AlwaysBlack>
+  );
+}
+
+function Scanner() {
   const styles = useStyles();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -172,7 +180,7 @@ export default function ScanScreen() {
 }
 
 const useStyles = makeStyles((t) => ({
-  // Black behind the camera in both themes, like the system camera app.
+  // Black in every theme, like the system camera app.
   screen: { flex: 1, backgroundColor: '#000' },
   overlay: { flex: 1, paddingHorizontal: t.spacing.lg, gap: t.spacing.sm },
   cancel: { alignSelf: 'flex-end' },
@@ -187,7 +195,7 @@ const useStyles = makeStyles((t) => ({
   text: { color: '#fff', fontSize: 16, textAlign: 'center' },
   link: { color: t.colors.accent, fontSize: 16, fontWeight: '600' },
   button: {
-    backgroundColor: t.colors.accent,
+    backgroundColor: t.colors.accentFill,
     borderRadius: t.radius.md,
     paddingVertical: 12,
     paddingHorizontal: t.spacing.lg,

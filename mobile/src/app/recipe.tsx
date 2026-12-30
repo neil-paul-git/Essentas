@@ -12,6 +12,7 @@ import type {
 import { useAuth } from '@/auth/AuthProvider';
 import { CookedSheet } from '@/components/CookedSheet';
 import { Icon } from '@/components/Icon';
+import { ModalStatusBar } from '@/components/ModalStatusBar';
 import { expiryLabel, expiryStatus } from '@/inventory/expiry';
 import { useFocusLoad } from '@/lib/useFocusLoad';
 import { checkRecipe, needsMore } from '@/recipes/cooked';
@@ -84,6 +85,7 @@ export default function RecipeScreen() {
         { paddingTop: (Platform.OS === 'ios' ? 0 : insets.top) + 16 },
       ]}
     >
+      <ModalStatusBar />
       <Pressable
         onPress={() => router.back()}
         style={styles.done}
@@ -302,19 +304,19 @@ const useStyles = makeStyles((t) => ({
   stepNumber: { color: t.colors.accent, fontSize: 16, fontWeight: '700', minWidth: 18 },
   grow: { flex: 1 },
   button: {
-    backgroundColor: t.colors.accent,
+    backgroundColor: t.colors.accentFill,
     borderRadius: t.radius.md,
     borderWidth: 1,
-    borderColor: t.colors.accent,
+    borderColor: t.colors.accentFill,
     paddingVertical: 15,
     alignItems: 'center',
     marginTop: t.spacing.xl,
   },
-  buttonDone: { backgroundColor: t.colors.accentSoft },
+  buttonDone: { backgroundColor: t.colors.accentSoft, borderColor: t.colors.accent },
   buttonBlocked: { backgroundColor: t.colors.danger, borderColor: t.colors.danger },
   buttonText: { color: t.colors.onAccent, fontSize: 16, fontWeight: '700' },
   buttonTextDone: { color: t.colors.accent },
-  buttonTextBlocked: { color: t.colors.text },
+  buttonTextBlocked: { color: t.colors.onDanger },
   pressed: { opacity: 0.8 },
   disabled: { opacity: 0.5 },
   checkFailed: { flexDirection: 'row', alignItems: 'center', gap: t.spacing.md },

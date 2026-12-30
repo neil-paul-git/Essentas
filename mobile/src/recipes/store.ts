@@ -11,7 +11,7 @@ import {
   type UnitSystem,
 } from '@/api/client';
 import { localToday, toIsoDate } from '@/inventory/expiry';
-import { getUnitSystem } from '@/settings/units';
+import { getUnitSystem } from '@/settings/store';
 
 // What the user asked for; "today" and the measurement setting are added when sent.
 export type RecipeAsk = Omit<RecipeRequest, 'today' | 'units'>;

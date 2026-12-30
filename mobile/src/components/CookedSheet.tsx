@@ -316,7 +316,7 @@ const useStyles = makeStyles((t) => ({
     justifyContent: 'center',
     backgroundColor: t.colors.border,
   },
-  confirm: { backgroundColor: t.colors.accent },
+  confirm: { backgroundColor: t.colors.accentFill },
   pressed: { opacity: 0.6 },
   hint: { color: t.colors.textMuted, fontSize: 13 },
   note: { color: t.colors.caution, fontSize: 13 },

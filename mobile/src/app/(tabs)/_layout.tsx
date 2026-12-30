@@ -78,7 +78,7 @@ const useStyles = makeStyles((t) => ({
     width: 52,
     height: 52,
     borderRadius: 26,
-    backgroundColor: t.colors.accent,
+    backgroundColor: t.colors.accentFill,
     alignItems: 'center',
     justifyContent: 'center',
     marginHorizontal: t.spacing.sm,

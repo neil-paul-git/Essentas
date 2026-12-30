@@ -1,5 +1,6 @@
 // The only place the app talks to our backend. (Sign-in itself goes to Supabase Auth.)
 import { supabase } from '@/lib/supabase';
+import type { AccentName, ThemeMode } from '@/theme/palettes';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL;
 
@@ -380,6 +381,20 @@ export type RecipeMode = 'cook_now' | 'need_some';
 
 // Mirrors UnitSystem in backend/app/services/units.py. US: cup = 236.6 ml; metric: 250 ml.
 export type UnitSystem = 'us' | 'metric';
+
+// Mirrors UserSettings in backend/app/models/user_settings.py. The theme and accent names are
+// the keys in src/theme/palettes.ts.
+export type UserSettings = { theme: ThemeMode; accent: AccentName; units: UnitSystem };
+
+// The defaults if the user never changed anything.
+export function getSettings(): Promise<UserSettings> {
+  return apiGet<UserSettings>('/me/settings');
+}
+
+// Changes only the settings sent.
+export function patchSettings(changes: Partial<UserSettings>): Promise<UserSettings> {
+  return apiPatch<UserSettings>('/me/settings', changes);
+}
 
 // Mirrors RecipeRequest. today is the app's local date ("YYYY-MM-DD"), used to drop
 // expired items.

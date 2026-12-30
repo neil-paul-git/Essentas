@@ -60,7 +60,8 @@ and turns those items into meal ideas.
 
 ### Mobile app: in progress
 
-- [x] App skeleton with tab navigation (Home, My Food, Add, Recipes, Settings) and light/dark themes
+- [x] App skeleton with tab navigation (Home, My Food, Add, Recipes, Settings)
+- [x] Light, dark and midnight themes with 8 accent colors, checked for readable contrast in CI
 - [x] Sign up and log in, with sessions stored securely on the device
 - [x] Signed-in requests to the API (Settings shows the account the server sees)
 - [x] Forgot-password screen. It works in the app, but needs a custom email sender, which
