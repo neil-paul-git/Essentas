@@ -1,52 +1,82 @@
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Alert, Linking, Platform, Pressable, Text, View } from 'react-native';
 
-import { ApiError, getHealth, getMe } from '@/api/client';
+import { ApiError, getHealth, getMe, type UnitSystem } from '@/api/client';
 import { useAuth } from '@/auth/AuthProvider';
+import { Icon } from '@/components/Icon';
 import { ListGroup, ListRow } from '@/components/ListRow';
 import { Screen, SectionTitle } from '@/components/Screen';
+import { SegmentedControl } from '@/components/SegmentedControl';
 import { updateSettings, useSettings } from '@/settings/store';
-import { makeStyles } from '@/theme/ThemeProvider';
+import { makeStyles, useTheme } from '@/theme/ThemeProvider';
 
-// Settings menu. Several rows don't open anything yet. Signing out clears the
-// session, and the guards in app/_layout.tsx then swap the tabs for the login screen.
+const REPO_URL = 'https://github.com/neil-paul-git/Essentas';
+
+const unitOptions: { value: UnitSystem; label: string }[] = [
+  { value: 'us', label: 'US' },
+  { value: 'metric', label: 'Metric' },
+];
+
+function openLink(url: string) {
+  Linking.openURL(url).catch((error: unknown) => {
+    console.warn('Opening a link failed:', error);
+    Alert.alert('Couldn’t open the link', url);
+  });
+}
+
+// Issues are public, so only what helps to find a bug is filled in, nothing about the user.
+function reportIssue() {
+  const version = Constants.expoConfig?.version ?? '?';
+  const phone = `${Platform.OS === 'ios' ? 'iOS' : 'Android'} ${Platform.Version}`;
+  const body = `**What happened?**\n\n\n**What did you expect?**\n\n\nEssentas v${version}, ${phone}`;
+  openLink(`${REPO_URL}/issues/new?body=${encodeURIComponent(body)}`);
+}
+
+// Settings menu. Signing out clears the session, and the guards in app/_layout.tsx then swap
+// the tabs for the login screen.
 export default function SettingsScreen() {
   const { signOut } = useAuth();
   const { units } = useSettings();
 
   return (
     <Screen title="Settings">
-      <ProfileCard />
-
       <SectionTitle>Account</SectionTitle>
-      <ListGroup>
-        <ListRow icon="account" label="Account info" />
-        <ListRow icon="security" label="Security" last />
-      </ListGroup>
+      <ProfileCard />
 
       <SectionTitle>App</SectionTitle>
       <ListGroup>
         <ListRow
-          icon="preferences"
+          icon="diet"
           label="Dietary Preferences"
           onPress={() => router.push('/dietary-preferences')}
         />
-        {/* Two options, so a tap switches between them. Used by recipe suggestions. */}
         <ListRow
           icon="measure"
           label="Measurements"
-          value={units === 'us' ? 'US' : 'Metric'}
-          onPress={() => updateSettings({ units: units === 'us' ? 'metric' : 'us' })}
+          trailing={
+            <SegmentedControl
+              label="Measurements"
+              options={unitOptions}
+              selected={units}
+              onSelect={(value) => updateSettings({ units: value })}
+              compact
+            />
+          }
         />
-        <ListRow icon="appearance" label="Appearance" last />
+        <ListRow
+          icon="appearance"
+          label="Appearance"
+          last
+          onPress={() => router.push('/appearance')}
+        />
       </ListGroup>
 
       <SectionTitle>Support</SectionTitle>
       <ListGroup>
-        <ListRow icon="report" label="Report an issue" />
-        <ListRow icon="about" label="About Essentas" last />
+        <ListRow icon="report" label="Report an issue" onPress={reportIssue} />
+        <ListRow icon="about" label="About Essentas" last onPress={() => openLink(REPO_URL)} />
       </ListGroup>
 
       <ListGroup>
@@ -58,20 +88,19 @@ export default function SettingsScreen() {
   );
 }
 
-// Shows the account as our backend sees it. The email is fetched from GET /me rather than
-// read from the local Supabase session on purpose: it proves the API accepts our token.
+// Opens the account screen. The status comes from GET /me rather than the local Supabase
+// session on purpose: "Signed in" then also means that the API accepts our token.
 function ProfileCard() {
   const styles = useStyles();
-  const [email, setEmail] = useState<string | null>(null);
+  const { colors } = useTheme();
+  const email = useAuth().session?.user.email;
   const [status, setStatus] = useState('Loading…');
 
   useEffect(() => {
     let active = true;
     getMe()
-      .then((me) => {
-        if (!active) return;
-        setEmail(me.email);
-        setStatus('Signed in');
+      .then(() => {
+        if (active) setStatus('Signed in');
       })
       .catch((error) => {
         if (!active) return;
@@ -87,15 +116,23 @@ function ProfileCard() {
   }, []);
 
   return (
-    <View style={styles.profile}>
+    <Pressable
+      onPress={() => router.push('/account')}
+      style={({ pressed }) => [styles.profile, pressed && styles.pressed]}
+      accessibilityRole="button"
+      accessibilityHint="Opens your account"
+    >
       <View style={styles.avatar}>
         <Text style={styles.avatarText}>{email?.[0]?.toUpperCase() ?? '?'}</Text>
       </View>
       <View style={styles.profileText}>
-        <Text style={styles.name}>{status}</Text>
-        {email && <Text style={styles.email}>{email}</Text>}
+        <Text style={styles.email} numberOfLines={1}>
+          {email ?? 'Your account'}
+        </Text>
+        <Text style={styles.status}>{status}</Text>
       </View>
-    </View>
+      <Icon name="chevron" size={18} color={colors.textFaint} />
+    </Pressable>
   );
 }
 
@@ -160,8 +197,9 @@ const useStyles = makeStyles((t) => ({
   },
   avatarText: { color: t.colors.accent, fontSize: 20, fontWeight: '700' },
   profileText: { flex: 1, gap: 2 },
-  name: { color: t.colors.text, fontSize: 17, fontWeight: '600' },
-  email: { color: t.colors.textMuted, fontSize: 14 },
+  email: { color: t.colors.text, fontSize: 17, fontWeight: '600' },
+  status: { color: t.colors.textMuted, fontSize: 14 },
+  pressed: { backgroundColor: t.colors.surfaceRaised },
   info: { alignItems: 'center', gap: 2, marginTop: t.spacing.lg },
   infoText: { color: t.colors.textFaint, fontSize: 12 },
 }));

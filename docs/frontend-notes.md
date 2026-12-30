@@ -47,6 +47,32 @@ should never push anyone to eat food that has gone off.
   small note such as "Butter may contain nuts, check the label". Traces never hide a
   recipe or count as the allergen itself.
 
+## Settings and themes
+
+- **Theme, accent color and units belong to the account** (`GET` and `PATCH /me/settings`). No
+  saved row means the defaults: Dark, green, US. `PATCH` only carries what changed, so two phones
+  changing different settings don't undo each other.
+- **A change shows at once and is sent afterwards** (`mobile/src/settings/store.ts`). A copy on
+  the phone lets the app start in the right colors. A change that couldn't be sent is kept and
+  retried when the app starts or comes back to the foreground, and never goes to another account.
+- Signed-out screens keep the last theme used on that phone.
+- The database stores names ("midnight", "pink"). The colors are in
+  `mobile/src/theme/palettes.ts`, so changing a shade needs no backend change. A new name does:
+  deploy the backend first, because the API rejects names it doesn't know. An older app that
+  gets a new name uses the default.
+
+| Color | Rule |
+|---|---|
+| `accentFill` | The vibrant color, for buttons, always with black text |
+| `accent` | For text, icons and outlines. Darker in Light and sometimes lighter in the dark themes, because yellow text on white can't be read |
+| Expired, use soon | Always red and orange, whatever the accent |
+
+Text has at least 4.5:1 contrast (WCAG AA) in every theme and accent. `npm run check:contrast`
+checks all combinations, also in CI. The camera screen is always black.
+
+Not built yet: **Reset password** needs our own email sender (a domain), and **Delete account**
+needs the server to remove the Supabase login too. Both say they aren't available.
+
 ## Dietary preferences
 
 Settings → Dietary Preferences (`/dietary-preferences`). **They only affect recipe

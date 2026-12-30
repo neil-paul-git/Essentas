@@ -74,6 +74,8 @@ and turns those items into meal ideas.
 - [x] "Cooked this": subtract a recipe's ingredients from the inventory, after checking the
       amounts. Blocked when there isn't enough food for the recipe
 - [x] Dietary preferences: diets, allergies, and free text for preferences and dislikes
+- [x] Settings: appearance, units, account screen, report an issue
+- [ ] Resetting the password from Settings, and deleting the account (both say so for now)
 - [ ] Photo input
 
 ## Tech stack
