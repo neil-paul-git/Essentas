@@ -303,7 +303,7 @@ function Page({ children }: { children: ReactNode }) {
           </Pressable>
         </View>
         <Text style={styles.subtitle}>
-          Customize how recipes are generated to fit your needs. This doesn’t affect 'My Items'.
+          Customize how recipes are generated to fit your needs. This doesn’t affect ‘My Items’.
         </Text>
         <FocusContext value={setFocusedInput}>{children}</FocusContext>
       </ScrollView>
