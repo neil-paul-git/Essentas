@@ -56,7 +56,7 @@ export default function AppearanceScreen() {
             >
               <View style={[styles.ring, selected && styles.ringOn]}>
                 <View style={[styles.swatch, { backgroundColor: accents[name].fill }]}>
-                  {selected && <Icon name="check" size={22} color={colors.onAccent} />}
+                  {selected && <Icon name="check" size={30} color={colors.onAccent} />}
                 </View>
               </View>
             </Pressable>
@@ -71,21 +71,21 @@ const useStyles = makeStyles((t) => ({
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    paddingVertical: t.spacing.sm,
+    padding: t.spacing.sm,
     backgroundColor: t.colors.surface,
     borderRadius: t.radius.md,
     borderWidth: 1,
     borderColor: t.colors.border,
   },
-  cell: { width: '25%', alignItems: 'center', paddingVertical: t.spacing.sm },
+  cell: { width: '25%', padding: 2 },
   pressed: { opacity: 0.7 },
   // Always there, so selecting a color doesn't move the others.
-  ring: { padding: 3, borderRadius: t.radius.pill, borderWidth: 2, borderColor: 'transparent' },
+  // Its corners are rounder by its padding and border, to follow the swatch's.
+  ring: { padding: 3, borderRadius: t.radius.md + 5, borderWidth: 2, borderColor: 'transparent' },
   ringOn: { borderColor: t.colors.text },
   swatch: {
-    width: 48,
-    height: 48,
-    borderRadius: t.radius.pill,
+    aspectRatio: 1, // as wide as the cell allows, and square
+    borderRadius: t.radius.md,
     alignItems: 'center',
     justifyContent: 'center',
   },
