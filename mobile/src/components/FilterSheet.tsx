@@ -6,7 +6,7 @@ import { Chips } from '@/components/Chips';
 import { Icon } from '@/components/Icon';
 import { SectionTitle } from '@/components/Screen';
 import { SegmentedControl } from '@/components/SegmentedControl';
-import { categoryOptions } from '@/inventory/categories';
+import { categoryEmojis, categoryOptions } from '@/inventory/categories';
 import { expiryOptions, sortOptions, type Filters, type Sort } from '@/inventory/filters';
 import { toggle } from '@/lib/toggle';
 import { makeStyles, useTheme } from '@/theme/ThemeProvider';
@@ -33,7 +33,11 @@ export function FilterSheet(props: Props) {
   const active = filters.expiry.length + filters.categories.length > 0;
   const options = categoryOptions
     .filter(({ value }) => categories.has(value))
-    .map(({ value, label }) => ({ value, label: `${label} ${categories.get(value)}` }));
+    .map(({ value, label }) => ({
+      value,
+      label: `${label} ${categories.get(value)}`,
+      emoji: categoryEmojis[value],
+    }));
 
   return (
     <BottomSheet visible={visible} onClose={onClose} tall>

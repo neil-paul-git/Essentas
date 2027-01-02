@@ -3,7 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import { makeStyles } from '@/theme/ThemeProvider';
 
 type Props<T> = {
-  options: { value: T; label: string }[];
+  options: { value: T; label: string; emoji?: string }[];
   selected: T[];
   onToggle: (value: T) => void;
   disabled?: boolean;
@@ -16,7 +16,7 @@ export function Chips<T extends string>(props: Props<T>) {
   const styles = useStyles();
   return (
     <View style={styles.chips} accessibilityRole={single ? 'radiogroup' : undefined}>
-      {options.map(({ value, label }) => {
+      {options.map(({ value, label, emoji }) => {
         const on = selected.includes(value);
         return (
           <View key={value} style={styles.behind}>
@@ -26,8 +26,11 @@ export function Chips<T extends string>(props: Props<T>) {
               style={[styles.chip, on && styles.chipOn]}
               accessibilityRole={single ? 'radio' : 'checkbox'}
               accessibilityState={{ checked: on, disabled }}
+              accessibilityLabel={label} // without the emoji
             >
-              <Text style={[styles.chipText, on && styles.chipTextOn]}>{label}</Text>
+              <Text style={[styles.chipText, on && styles.chipTextOn]}>
+                {emoji ? `${emoji} ${label}` : label}
+              </Text>
             </Pressable>
           </View>
         );

@@ -24,8 +24,8 @@ export function categoryLabel(category: Category): string {
   return categoryOptions.find((option) => option.value === category)?.label ?? 'Other';
 }
 
-// For the tiles in My Food. Only emojis that phones have had since about 2019: a newer one
-// shows as an empty box on an older phone.
+// For My Food: the tiles and the category filters. Only emojis that phones have had since
+// about 2019: a newer one shows as an empty box on an older phone.
 export const categoryEmojis: Record<Category, string> = {
   fruit: '🍎',
   vegetables: '🥦',
