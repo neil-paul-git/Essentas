@@ -227,6 +227,7 @@ export function getItem(id: string): Promise<Item> {
 export type ItemUpdate = {
   name?: string;
   location?: Location;
+  category?: Category; // left out with a new name, the server works it out again
   quantity?: number;
   unit?: string | null;
   expires_on?: string | null;

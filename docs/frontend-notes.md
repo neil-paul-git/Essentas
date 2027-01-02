@@ -42,6 +42,11 @@ should never push anyone to eat food that has gone off.
   - Filters stay on across tabs and are forgotten when the app restarts, so old ones don't make
     food look missing. The ones that are on show above the list, next to "4 of 23 items".
   - `npm run check:filters` checks the rules, also in CI.
+- Category (built): picked by the server, and can be changed on the edit form. Renaming an item
+  makes the server pick again, which replaces the user's choice unless a category is picked in the
+  same edit. Remembering that it was the user's would need a new column.
+  The category is also the last fallback of the diet checks (see "Dietary preferences"), and the
+  form says so.
 - Grid layout (planned, frontend only).
 
 ## Recipe page

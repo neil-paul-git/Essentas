@@ -90,7 +90,13 @@ def test_unknown_item_is_404(client, auth_headers) -> None:
 
 
 @pytest.mark.parametrize(
-    ("method", "body"), [("get", None), ("patch", {"quantity": 5}), ("delete", None)]
+    ("method", "body"),
+    [
+        ("get", None),
+        ("patch", {"quantity": 5}),
+        ("patch", {"category": "snacks"}),
+        ("delete", None),
+    ],
 )
 def test_other_users_item_is_404(client, auth_headers, method, body) -> None:
     """404, not 403: don't even reveal that the item exists."""

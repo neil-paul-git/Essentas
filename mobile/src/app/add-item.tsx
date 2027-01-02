@@ -25,15 +25,18 @@ import {
   getItem,
   getProduct,
   updateItem,
+  type Category,
   type FoodSuggestion,
   type Item,
   type ItemUpdate,
   type Location,
   type Product,
 } from '@/api/client';
+import { Chips } from '@/components/Chips';
 import { Icon } from '@/components/Icon';
 import { ModalStatusBar } from '@/components/ModalStatusBar';
 import { parseAmount, roundAmount } from '@/inventory/amount';
+import { categoryLabel, categoryOptions } from '@/inventory/categories';
 import { localToday, parseLocalDate, toIsoDate } from '@/inventory/expiry';
 import { useExpiryEstimate } from '@/inventory/useExpiryEstimate';
 import { useFoodSuggestions } from '@/inventory/useFoodSuggestions';
@@ -111,6 +114,10 @@ export default function AddItemScreen() {
   const [picked, setPicked] = useState<FoodSuggestion | null>(null);
   const foods = useFoodSuggestions(name, !picked);
   const [location, setLocation] = useState<Location>('fridge');
+  // Only a category picked on this form. Until then null, so the server works it out again if
+  // the name changes.
+  const [category, setCategory] = useState<Category | null>(null);
+  const [pickingCategory, setPickingCategory] = useState(false); // the list of them is open
   const [quantity, setQuantity] = useState('1');
   const [unit, setUnit] = useState('');
   const [expiry, setExpiry] = useState<Date | null>(null); // null = let the server estimate
@@ -230,6 +237,7 @@ export default function AddItemScreen() {
         const changes = editChanges(original, {
           name: name.trim(),
           location,
+          category,
           quantity: amount,
           unit: unit.trim() || null,
           expires_on: expiry ? toIsoDate(expiry) : null,
@@ -335,6 +343,11 @@ export default function AddItemScreen() {
   // date), so it's shown as the field's placeholder instead.
   const estimate =
     original?.expiry_estimated && original.expires_on ? parseLocalDate(original.expires_on) : null;
+
+  // Mirrors when the server works the category out again (see editChanges).
+  const recategorizes =
+    original !== null &&
+    (name.trim() !== original.name || (picked?.id ?? null) !== original.foodkeeper_id);
 
   const header = (
     <View style={styles.header}>
@@ -467,6 +480,48 @@ export default function AddItemScreen() {
             </Pressable>
           ))}
         </View>
+
+        {original && (
+          <>
+            <Text style={styles.label}>Category</Text>
+            <Pressable
+              onPress={() => {
+                Keyboard.dismiss();
+                setPickingCategory((open) => !open);
+              }}
+              disabled={saving}
+              style={styles.input}
+              accessibilityRole="button"
+              accessibilityLabel="Category"
+              accessibilityState={{ expanded: pickingCategory }}
+            >
+              <Text style={styles.dateText}>
+                {category
+                  ? categoryLabel(category)
+                  : recategorizes
+                    ? 'Automatic, from the name'
+                    : categoryLabel(original.category)}
+              </Text>
+            </Pressable>
+            {pickingCategory && (
+              <>
+                <Chips
+                  single
+                  options={categoryOptions}
+                  selected={category ? [category] : recategorizes ? [] : [original.category]}
+                  onToggle={(value) => {
+                    setCategory(value);
+                    setPickingCategory(false);
+                  }}
+                  disabled={saving}
+                />
+                <Text style={styles.hint}>
+                  If you set a diet, recipes can use the category to decide whether this fits it.
+                </Text>
+              </>
+            )}
+          </>
+        )}
 
         <View style={styles.row}>
           <View style={styles.rowField}>
@@ -709,7 +764,8 @@ const useStyles = makeStyles((t) => ({
   deleteText: { color: t.colors.danger, fontSize: 16, fontWeight: '700' },
 }));
 
-type EditValues = Required<ItemUpdate>;
+// category: null means it wasn't picked on the form.
+type EditValues = Required<Omit<ItemUpdate, 'category'>> & { category: Category | null };
 
 // The PATCH body: only the fields that differ from the loaded item. Leaving expires_on
 // out when it's unchanged matters most: sending an estimate back would mark it as the
@@ -725,6 +781,12 @@ function editChanges(original: Item, form: EditValues): ItemUpdate {
   // Resent with a rename, since a new name without it unlinks the food on the server.
   if (form.foodkeeper_id !== original.foodkeeper_id || changes.name) {
     changes.foodkeeper_id = form.foodkeeper_id;
+  }
+  // A new name or food makes the server work the category out again, so a picked one is sent
+  // then even if it's the same as before.
+  const recategorizes = changes.name !== undefined || changes.foodkeeper_id !== undefined;
+  if (form.category && (form.category !== original.category || recategorizes)) {
+    changes.category = form.category;
   }
   return changes;
 }

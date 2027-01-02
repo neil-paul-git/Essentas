@@ -175,6 +175,18 @@ def test_category_sent_with_rename_wins(client, auth_headers) -> None:
     assert updated["category"] == "snacks"
 
 
+def test_category_can_be_changed_alone(client, auth_headers) -> None:
+    """From the edit form. The expiry estimate doesn't depend on it, so it stays."""
+    headers = auth_headers()
+    created = _create(client, headers, name="Butter")
+
+    updated = _patch(client, headers, created["id"], category="snacks")
+
+    assert updated["category"] == "snacks"
+    assert updated["expires_on"] == created["expires_on"] is not None
+    assert updated["expiry_estimated"] is True
+
+
 def test_move_keeps_manual_category(client, auth_headers) -> None:
     headers = auth_headers()
     created = _create(client, headers, name="Butter", category="snacks")
