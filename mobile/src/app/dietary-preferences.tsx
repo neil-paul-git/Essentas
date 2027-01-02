@@ -29,13 +29,14 @@ import {
   saveDietaryProfile,
   type DietaryProfile,
 } from '@/api/client';
+import { Chips } from '@/components/Chips';
 import { ModalStatusBar } from '@/components/ModalStatusBar';
 import { SectionTitle } from '@/components/Screen';
+import { toggle } from '@/lib/toggle';
 import {
   allergenOptions,
   restrictionOptions,
   sameValues,
-  toggle,
   toggleRestriction,
 } from '@/recipes/diet';
 import { clearRecipes } from '@/recipes/store';
@@ -313,36 +314,6 @@ function Page({ children }: { children: ReactNode }) {
   );
 }
 
-type ChipsProps<T> = {
-  options: { value: T; label: string }[];
-  selected: T[];
-  onToggle: (value: T) => void;
-  disabled: boolean;
-};
-
-function Chips<T extends string>({ options, selected, onToggle, disabled }: ChipsProps<T>) {
-  const styles = useStyles();
-  return (
-    <View style={styles.chips}>
-      {options.map(({ value, label }) => {
-        const on = selected.includes(value);
-        return (
-          <Pressable
-            key={value}
-            onPress={() => onToggle(value)}
-            disabled={disabled}
-            style={[styles.chip, on && styles.chipOn]}
-            accessibilityRole="checkbox"
-            accessibilityState={{ checked: on, disabled }}
-          >
-            <Text style={[styles.chipText, on && styles.chipTextOn]}>{label}</Text>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-}
-
 type FreeTextProps = {
   label: string;
   placeholder: string;
@@ -388,18 +359,6 @@ const useStyles = makeStyles((t) => ({
   subtitle: { color: t.colors.textMuted, fontSize: 15 },
   link: { color: t.colors.accent, fontSize: 16, fontWeight: '600' },
   status: { marginTop: t.spacing.xl, alignItems: 'center', gap: t.spacing.md },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: t.spacing.sm },
-  chip: {
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: t.radius.pill,
-    borderWidth: 1,
-    borderColor: t.colors.border,
-    backgroundColor: t.colors.surface,
-  },
-  chipOn: { borderColor: t.colors.accent, backgroundColor: t.colors.accentSoft },
-  chipText: { color: t.colors.text, fontSize: 15 },
-  chipTextOn: { color: t.colors.accent, fontWeight: '700' },
   input: {
     backgroundColor: t.colors.surface,
     borderWidth: 1,

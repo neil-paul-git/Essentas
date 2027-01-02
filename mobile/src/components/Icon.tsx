@@ -15,6 +15,7 @@ const icons = {
   receipt: { ios: 'doc.text.viewfinder', android: 'receipt_long' },
   barcode: { ios: 'barcode.viewfinder', android: 'barcode_scanner' },
   search: { ios: 'magnifyingglass', android: 'search' },
+  filter: { ios: 'line.3.horizontal.decrease', android: 'filter_list' },
   edit: { ios: 'pencil', android: 'edit' },
   close: { ios: 'xmark', android: 'close' },
   check: { ios: 'checkmark', android: 'check' },

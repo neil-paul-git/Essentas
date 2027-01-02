@@ -69,6 +69,7 @@ and turns those items into meal ideas.
 - [x] Home and My Food show the real inventory, with expiry labels and search
 - [x] Add food by name, with suggestions and an estimated expiry date
 - [x] Barcode scanning with the phone camera
+- [x] Filter My Food by place, expiry and category, and sort it
 - [x] Edit and delete items, or mark them as used or thrown away
 - [x] Recipe suggestions and a recipe screen, in US or metric units
 - [x] "Cooked this": subtract a recipe's ingredients from the inventory, after checking the

@@ -1,5 +1,6 @@
 // Names and rules for the diet options, shared by Dietary Preferences and the recipe screen.
 import type { Allergen, DietaryRestriction } from '@/api/client';
+import { toggle } from '@/lib/toggle';
 
 // In the middle of a sentence: "Butter may contain nuts, check the label."
 export const allergenNames: Record<Allergen, string> = {
@@ -53,10 +54,6 @@ const excludes: Partial<Record<DietaryRestriction, DietaryRestriction[]>> = {
   vegan: ['carnivore'],
   vegetarian: ['carnivore'],
 };
-
-export function toggle<T>(values: T[], value: T): T[] {
-  return values.includes(value) ? values.filter((v) => v !== value) : [...values, value];
-}
 
 // Turning one on turns off the ones it can't be combined with.
 export function toggleRestriction(

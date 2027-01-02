@@ -30,15 +30,19 @@ should never push anyone to eat food that has gone off.
 - Search bar (built), separate from the sort/filter control. Filters the loaded list on the
   phone (`mobile/src/inventory/search.ts`): every typed word must start a word of the name,
   product name or brand. `GET /api/v1/items?q=…` is there if lists get too long to load
-  whole. Category, place and expiry filters can work the same way.
-- Sort/filter control: `sort`, `location`, `expires_by` (combine freely, like a shop's
-  product filters). "Use it soon" = `expires_by=<local tomorrow>&sort=expiring`,
-  which already includes expired items.
-- Grid and list layouts (frontend only).
-- Categories: `?category=dairy_eggs`, repeatable for several. Either an option in the
-  sort/filter control, or a category mode (icon grid of the 15 values in
-  `app.models.item.Category`, tap one to list its items). Users can change an item's
-  category with PATCH.
+  whole.
+- Filters and sorting (built), also on the phone (`mobile/src/inventory/filters.ts`). Place is
+  always visible under the search bar. Sort, expiry and category are in a sheet that covers most
+  of the screen (`mobile/src/components/FilterSheet.tsx`), and every tap applies at once.
+  - Choices in one group widen the list, groups narrow each other: (fridge or freezer) and dairy.
+  - Expiry uses the same rule as the labels above, so the two always agree. The API's
+    `expires_by` can't tell "Expired" from "Use it soon".
+  - Only categories in the kitchen are offered. Their counts follow the search and the other
+    filters.
+  - Filters stay on across tabs and are forgotten when the app restarts, so old ones don't make
+    food look missing. The ones that are on show above the list, next to "4 of 23 items".
+  - `npm run check:filters` checks the rules, also in CI.
+- Grid layout (planned, frontend only).
 
 ## Recipe page
 

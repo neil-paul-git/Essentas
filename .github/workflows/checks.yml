@@ -51,3 +51,4 @@ jobs:
       - run: npx tsc --noEmit
       - run: npm run lint
       - run: npm run check:contrast
+      - run: npm run check:filters

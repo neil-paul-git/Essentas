@@ -1,17 +1,30 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Animated, KeyboardAvoidingView, Modal, Pressable, View } from 'react-native';
+import {
+  Animated,
+  KeyboardAvoidingView,
+  Modal,
+  Pressable,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { makeStyles } from '@/theme/ThemeProvider';
 
-type Props = { visible: boolean; onClose: () => void; children: ReactNode };
+type Props = {
+  visible: boolean;
+  onClose: () => void;
+  tall?: boolean; // always most of the screen, instead of only as tall as its content
+  children: ReactNode;
+};
 
 // A sheet that slides up from the bottom. The Modal fades the dimmed backdrop in, and the
 // sheet slides up on top using the built-in Animated API (no extra library). It moves up
 // with the keyboard, and tall content should scroll: the sheet never covers the whole screen.
-export function BottomSheet({ visible, onClose, children }: Props) {
+export function BottomSheet({ visible, onClose, tall, children }: Props) {
   const styles = useStyles();
   const insets = useSafeAreaInsets();
+  const tallHeight = useWindowDimensions().height * 0.85;
   const [slide] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
@@ -21,7 +34,10 @@ export function BottomSheet({ visible, onClose, children }: Props) {
     }
   }, [visible, slide]);
 
-  const translateY = slide.interpolate({ inputRange: [0, 1], outputRange: [320, 0] });
+  const translateY = slide.interpolate({
+    inputRange: [0, 1],
+    outputRange: [tall ? tallHeight : 320, 0],
+  });
 
   return (
     <Modal
@@ -35,7 +51,11 @@ export function BottomSheet({ visible, onClose, children }: Props) {
       <KeyboardAvoidingView style={styles.fill} behavior="padding">
         <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close" />
         <Animated.View
-          style={[styles.sheet, { paddingBottom: insets.bottom + 16, transform: [{ translateY }] }]}
+          style={[
+            styles.sheet,
+            tall && { height: tallHeight },
+            { paddingBottom: insets.bottom + 16, transform: [{ translateY }] },
+          ]}
         >
           <View style={styles.handle} />
           {children}
