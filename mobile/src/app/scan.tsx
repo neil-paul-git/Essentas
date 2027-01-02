@@ -12,6 +12,7 @@ import {
   Linking,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -76,6 +77,7 @@ function Scanner() {
   // blocks the repeats at once, so one scan is one lookup, not dozens.
   const scanned = useRef(false);
   const [typed, setTyped] = useState('');
+  const [typing, setTyping] = useState(false); // the keyboard is open
   const [error, setError] = useState<string | null>(null);
 
   // replace, not push: Back from the form shouldn't reopen the camera. The keyboard is
@@ -109,71 +111,96 @@ function Scanner() {
         />
       )}
 
-      {/* Keeps the typed-barcode box above the keyboard (same setup as the sign-in screen). */}
+      {/* Keeps the typed-barcode box above the keyboard (same setup as the sign-in screen). The
+          padding is on the View inside: on iOS this one replaces its own bottom padding, with 0
+          while the keyboard is closed. The offset leaves out the gesture bar's space when it's
+          open, because the keyboard covers the bar. */}
       <KeyboardAvoidingView
-        style={[styles.overlay, { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }]}
+        style={styles.fill}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        keyboardVerticalOffset={-insets.bottom}
       >
-        <Pressable
-          onPress={() => router.back()}
-          accessibilityRole="button"
-          hitSlop={8}
-          style={styles.cancel}
+        <View
+          style={[
+            styles.overlay,
+            { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 24 },
+          ]}
         >
-          <Text style={styles.link}>Cancel</Text>
-        </Pressable>
-
-        <View style={styles.middle}>
-          {permission?.granted && (
-            <>
-              <View style={styles.frame} />
-              <Text style={styles.text}>Point the camera at a barcode</Text>
-            </>
-          )}
-          {/* null while the permission is being read: show nothing rather than flash a prompt. */}
-          {permission && !permission.granted && (
-            <>
-              <Text style={styles.text}>
-                {permission.canAskAgain
-                  ? 'Essentas needs the camera to scan barcodes.'
-                  : 'Camera access is off. Turn it on in Settings to scan barcodes.'}
-              </Text>
-              <Pressable
-                onPress={permission.canAskAgain ? requestPermission : () => Linking.openSettings()}
-                style={({ pressed }) => [styles.button, pressed && styles.pressed]}
-                accessibilityRole="button"
-              >
-                <Text style={styles.buttonText}>
-                  {permission.canAskAgain ? 'Allow camera' : 'Open Settings'}
-                </Text>
-              </Pressable>
-            </>
-          )}
-        </View>
-
-        <View style={styles.typedRow}>
-          <TextInput
-            style={styles.input}
-            placeholder="Or type the barcode"
-            placeholderTextColor={colors.textFaint}
-            keyboardType="number-pad"
-            value={typed}
-            onChangeText={(text) => {
-              setTyped(text);
-              setError(null);
-            }}
-            onSubmitEditing={submitTyped}
-            maxLength={14}
-          />
-          <Pressable onPress={submitTyped} accessibilityRole="button" hitSlop={8}>
-            <Text style={styles.link}>Look up</Text>
+          <Pressable
+            onPress={() => router.back()}
+            accessibilityRole="button"
+            hitSlop={8}
+            style={styles.cancel}
+          >
+            <Text style={styles.link}>Cancel</Text>
           </Pressable>
+
+          {/* The number pad has no key to close it, so tapping or swiping here does. It only
+              scrolls for that swipe, so the frame stays still while scanning. */}
+          <ScrollView
+            style={styles.fill}
+            contentContainerStyle={styles.middle}
+            scrollEnabled={typing}
+            alwaysBounceVertical
+            keyboardDismissMode="on-drag"
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            {permission?.granted && (
+              <>
+                <View style={styles.frame} />
+                <Text style={styles.text}>Point the camera at a barcode</Text>
+              </>
+            )}
+            {/* null while the permission is being read: show nothing, not a flash of a prompt. */}
+            {permission && !permission.granted && (
+              <>
+                <Text style={styles.text}>
+                  {permission.canAskAgain
+                    ? 'Essentas needs the camera to scan barcodes.'
+                    : 'Camera access is off. Turn it on in Settings to scan barcodes.'}
+                </Text>
+                <Pressable
+                  onPress={
+                    permission.canAskAgain ? requestPermission : () => Linking.openSettings()
+                  }
+                  style={({ pressed }) => [styles.button, pressed && styles.pressed]}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.buttonText}>
+                    {permission.canAskAgain ? 'Allow camera' : 'Open Settings'}
+                  </Text>
+                </Pressable>
+              </>
+            )}
+          </ScrollView>
+
+          <View style={styles.typedRow}>
+            <TextInput
+              style={styles.input}
+              placeholder="Or type the barcode"
+              placeholderTextColor={colors.textFaint}
+              keyboardType="number-pad"
+              value={typed}
+              onChangeText={(text) => {
+                setTyped(text);
+                setError(null);
+              }}
+              onSubmitEditing={submitTyped}
+              onFocus={() => setTyping(true)}
+              onBlur={() => setTyping(false)}
+              maxLength={14}
+            />
+            <Pressable onPress={submitTyped} accessibilityRole="button" hitSlop={8}>
+              <Text style={styles.link}>Look up</Text>
+            </Pressable>
+          </View>
+          {error && (
+            <Text style={styles.error} accessibilityRole="alert">
+              {error}
+            </Text>
+          )}
         </View>
-        {error && (
-          <Text style={styles.error} accessibilityRole="alert">
-            {error}
-          </Text>
-        )}
       </KeyboardAvoidingView>
     </View>
   );
@@ -182,9 +209,10 @@ function Scanner() {
 const useStyles = makeStyles((t) => ({
   // Black in every theme, like the system camera app.
   screen: { flex: 1, backgroundColor: '#000' },
+  fill: { flex: 1 },
   overlay: { flex: 1, paddingHorizontal: t.spacing.lg, gap: t.spacing.sm },
   cancel: { alignSelf: 'flex-end' },
-  middle: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: t.spacing.lg },
+  middle: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: t.spacing.lg },
   frame: {
     width: '85%',
     aspectRatio: 2,
