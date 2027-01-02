@@ -195,7 +195,7 @@ export default function FoodScreen() {
       )}
 
       {shown.map((item) => (
-        <FoodRow key={item.id} item={item} onPress={() => openItem(item.id)} />
+        <FoodRow key={item.id} item={item} onPress={() => openItem(item.id)} emoji />
       ))}
 
       {shown.length > 0 && (

@@ -23,3 +23,23 @@ export const categoryOptions: { value: Category; label: string }[] = [
 export function categoryLabel(category: Category): string {
   return categoryOptions.find((option) => option.value === category)?.label ?? 'Other';
 }
+
+// For the tiles in My Food. Only emojis that phones have had since about 2019: a newer one
+// shows as an empty box on an older phone.
+export const categoryEmojis: Record<Category, string> = {
+  fruit: '🍎',
+  vegetables: '🥦',
+  dairy_eggs: '🥛',
+  meat_poultry: '🥩',
+  seafood: '🐟',
+  plant_protein: '🌱',
+  prepared: '🍱',
+  frozen: '🧊',
+  bakery: '🥖',
+  grains_pasta: '🌾',
+  condiments_canned: '🥫',
+  pantry_baking: '🧂',
+  snacks: '🍪',
+  drinks: '🥤',
+  other: '🍽️',
+};

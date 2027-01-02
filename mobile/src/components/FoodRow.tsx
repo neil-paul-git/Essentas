@@ -2,6 +2,7 @@ import { Pressable, Text, View } from 'react-native';
 
 import type { Category, Item } from '@/api/client';
 import { Icon, type IconName } from '@/components/Icon';
+import { categoryEmojis } from '@/inventory/categories';
 import { expiryLabel, expiryStatus } from '@/inventory/expiry';
 import { makeStyles, useTheme } from '@/theme/ThemeProvider';
 
@@ -30,8 +31,14 @@ function quantityText(item: Item): string {
   return item.unit ? `${amount} ${item.unit}` : amount;
 }
 
+type Props = {
+  item: Item;
+  onPress?: () => void;
+  emoji?: boolean; // the category's emoji in the tile instead of an icon
+};
+
 // One inventory item: icon tile, name, quantity and location, and an expiry label.
-export function FoodRow({ item, onPress }: { item: Item; onPress?: () => void }) {
+export function FoodRow({ item, onPress, emoji }: Props) {
   const styles = useStyles();
   const { colors } = useTheme();
   const status = expiryStatus(item);
@@ -46,7 +53,14 @@ export function FoodRow({ item, onPress }: { item: Item; onPress?: () => void })
       accessibilityRole={onPress ? 'button' : undefined}
     >
       <View style={styles.tile}>
-        <Icon name={categoryIcons[item.category]} size={22} color={colors.accent} />
+        {emoji ? (
+          // Decoration: hidden from screen readers, and kept at a size that fits the tile.
+          <Text style={styles.emoji} allowFontScaling={false} aria-hidden>
+            {categoryEmojis[item.category]}
+          </Text>
+        ) : (
+          <Icon name={categoryIcons[item.category]} size={22} color={colors.accent} />
+        )}
       </View>
       <View style={styles.body}>
         <Text style={styles.name} numberOfLines={1}>
@@ -81,6 +95,7 @@ const useStyles = makeStyles((t) => ({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  emoji: { fontSize: 24 },
   body: { flex: 1, gap: 2 },
   name: { color: t.colors.text, fontSize: 16, fontWeight: '600' },
   meta: { color: t.colors.textMuted, fontSize: 13, textTransform: 'capitalize' },
